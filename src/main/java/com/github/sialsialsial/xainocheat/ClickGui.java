@@ -42,7 +42,7 @@ import java.util.List;
 
 public class ClickGui extends GuiScreen {
 
-    // "API" of setting(s) for module(s)
+    // Settings for modules
     public static abstract class Setting {
         public final String name;
         public Setting(String name) { this.name = name; }
@@ -71,10 +71,19 @@ public class ClickGui extends GuiScreen {
         }
         @Override public int getHeight() { return 22; }
     }
-
+    
     public static class TextSetting extends Setting {
         public TextSetting(String name) { super(name); }
         @Override public int getHeight() { return 12; }
+    }
+
+    public static class ButtonSetting extends Setting {
+        public final Runnable action;
+        public ButtonSetting(String name, Runnable action) {
+            super(name);
+            this.action = action;
+        }
+        @Override public int getHeight() { return 18; }
     }
 
     // Module
@@ -120,6 +129,10 @@ public class ClickGui extends GuiScreen {
             fly.settings.add(new TextSetting("Speed"));
             fly.settings.add(new SliderSetting("Speed", 0.8, 0.1, 3.0));
             fly.settings.add(new TextFieldSetting("Mode", "Vanilla"));
+            fly.settings.add(new ButtonSetting("Reset Speed", () -> {
+                for (Setting s : fly.settings)
+                    if (s instanceof SliderSetting) ((SliderSetting) s).value = 0.8;
+            }));
             add(fly);
             add(new Module("JumpHack", Category.MOVEMENT));
             add(new Module("NoFall", Category.MOVEMENT));
@@ -161,16 +174,38 @@ public class ClickGui extends GuiScreen {
             this.y = y;
         }
     }
+    
+    private static class SettingsPanel {
+        Module module;
+        int x, y;
+        boolean dragging;
+        int dragOffsetX, dragOffsetY;
+
+        SettingsPanel(Module module, int x, int y) {
+            this.module = module;
+            this.x = x;
+            this.y = y;
+        }
+
+        int getTotalHeight() {
+            int h = 16;
+            for (Setting s : module.settings) h += s.getHeight();
+            return h;
+        }
+    }
 
     private final List<Panel> panels = new ArrayList<>();
+    private final List<SettingsPanel> settingsPanels = new ArrayList<>();
 
     private static final int PANEL_WIDTH = 110;
     private static final int TITLE_HEIGHT = 16;
     private static final int ROW_HEIGHT = 14;
+    private static final int SETTINGS_WIDTH = 120;
 
     @Override
     public void initGui() {
         panels.clear();
+        settingsPanels.clear();
         int x = 20;
         for (Category c : Category.values()) {
             panels.add(new Panel(c, x, 40));
@@ -181,7 +216,10 @@ public class ClickGui extends GuiScreen {
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         drawRect(0, 0, width, height, 0x66000000);
+        // 1. Панели категорий
         for (Panel p : panels) drawPanel(p, mouseX, mouseY);
+        // 2. Отдельные панели настроек
+        for (SettingsPanel sp : settingsPanels) drawSettingsPanel(sp, mouseX, mouseY);
         super.drawScreen(mouseX, mouseY, partialTicks);
     }
 
@@ -208,31 +246,45 @@ public class ClickGui extends GuiScreen {
                 fontRenderer.drawString(m.expanded ? "-" : "+",
                         panel.x + PANEL_WIDTH - 10, y + 3, 0xFFAAAAAA);
                 y += ROW_HEIGHT;
+            }
+        }
+    }
 
-                if (m.expanded) {
-                    for (Setting s : m.settings) {
-                        if (s instanceof TextSetting) {
-                            fontRenderer.drawString(s.name, panel.x + 7, y + 2, 0xFFCCCCCC);
-                            y += s.getHeight();
-                        } else if (s instanceof SliderSetting) {
-                            SliderSetting slider = (SliderSetting) s;
-                            drawRect(panel.x + 5, y + 2, panel.x + PANEL_WIDTH - 5, y + 10, 0xFF333333);
-                            double ratio = (slider.value - slider.min) / (slider.max - slider.min);
-                            int fillWidth = (int) ((PANEL_WIDTH - 10) * ratio);
-                            drawRect(panel.x + 5, y + 2, panel.x + 5 + fillWidth, y + 10, 0xFF2ECC71);
-                            fontRenderer.drawString(String.format("%.2f", slider.value),
-                                    panel.x + 7, y + 12, 0xFFFFFFFF);
-                            y += s.getHeight();
-                        } else if (s instanceof TextFieldSetting) {
-                            TextFieldSetting tf = (TextFieldSetting) s;
-                            fontRenderer.drawString(s.name, panel.x + 7, y + 2, 0xFFCCCCCC);
-                            drawRect(panel.x + 5, y + 12, panel.x + PANEL_WIDTH - 5, y + 22, 0xFF222222);
-                            fontRenderer.drawString(tf.text + (tf.focused ? "_" : ""),
-                                    panel.x + 7, y + 14, 0xFFFFFFFF);
-                            y += s.getHeight();
-                        }
-                    }
-                }
+    private void drawSettingsPanel(SettingsPanel sp, int mouseX, int mouseY) {
+        int totalH = sp.getTotalHeight();
+        drawRect(sp.x, sp.y, sp.x + SETTINGS_WIDTH, sp.y + totalH, 0xFF151515);
+        drawRect(sp.x, sp.y, sp.x + SETTINGS_WIDTH, sp.y + 14, 0xFF202020);
+        fontRenderer.drawStringWithShadow(sp.module.name + " settings",
+                sp.x + 4, sp.y + 3, 0xFFFFFFFF);
+
+        int cy = sp.y + 16;
+        for (Setting s : sp.module.settings) {
+            if (s instanceof TextSetting) {
+                fontRenderer.drawString(s.name, sp.x + 4, cy + 2, 0xFFCCCCCC);
+                cy += s.getHeight();
+            } else if (s instanceof SliderSetting) {
+                SliderSetting slider = (SliderSetting) s;
+                fontRenderer.drawString(s.name, sp.x + 4, cy, 0xFFCCCCCC);
+                drawRect(sp.x + 4, cy + 10, sp.x + SETTINGS_WIDTH - 4, cy + 16, 0xFF333333);
+                double ratio = (slider.value - slider.min) / (slider.max - slider.min);
+                int fillWidth = (int) ((SETTINGS_WIDTH - 8) * ratio);
+                drawRect(sp.x + 4, cy + 10, sp.x + 4 + fillWidth, cy + 16, 0xFF2ECC71);
+                fontRenderer.drawString(String.format("%.2f", slider.value),
+                        sp.x + 4, cy + 17, 0xFFFFFFFF);
+                cy += s.getHeight();
+            } else if (s instanceof TextFieldSetting) {
+                TextFieldSetting tf = (TextFieldSetting) s;
+                fontRenderer.drawString(s.name, sp.x + 4, cy, 0xFFCCCCCC);
+                drawRect(sp.x + 4, cy + 10, sp.x + SETTINGS_WIDTH - 4, cy + 20, 0xFF222222);
+                fontRenderer.drawString(tf.text + (tf.focused ? "_" : ""),
+                        sp.x + 6, cy + 12, 0xFFFFFFFF);
+                cy += s.getHeight();
+            } else if (s instanceof ButtonSetting) {
+                boolean btnHover = isHovered(mouseX, mouseY, sp.x + 4, cy + 1, SETTINGS_WIDTH - 8, 14);
+                drawRect(sp.x + 4, cy + 1, sp.x + SETTINGS_WIDTH - 4, cy + 15,
+                        btnHover ? 0xFF3A3A3A : 0xFF2A2A2A);
+                fontRenderer.drawString(s.name, sp.x + 8, cy + 4, 0xFFFFFFFF);
+                cy += s.getHeight();
             }
         }
     }
@@ -241,12 +293,12 @@ public class ClickGui extends GuiScreen {
     protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
         if (mouseButton != 0 && mouseButton != 1) return;
 
-        for (Module m : ModuleManager.getAll()) {
-            for (Setting s : m.settings) {
+        // Снимаем фокус со всех текстовых полей при любом клике
+        for (Module m : ModuleManager.getAll())
+            for (Setting s : m.settings)
                 if (s instanceof TextFieldSetting) ((TextFieldSetting) s).focused = false;
-            }
-        }
 
+        // 1. Клики по панелям категорий
         for (Panel p : panels) {
             if (isHovered(mouseX, mouseY, p.x, p.y, PANEL_WIDTH, TITLE_HEIGHT)) {
                 if (mouseButton == 0) {
@@ -261,38 +313,67 @@ public class ClickGui extends GuiScreen {
                 return;
             }
 
-            if (p.expanded) {
-                int y = p.y + TITLE_HEIGHT;
-                for (Module m : ModuleManager.getByCategory(p.category)) {
-                    if (isHovered(mouseX, mouseY, p.x, y, PANEL_WIDTH, ROW_HEIGHT)) {
-                        if (mouseButton == 0) m.toggle();
-                        else if (mouseButton == 1) m.expanded = !m.expanded;
-                        return;
-                    }
-                    y += ROW_HEIGHT;
+            if (!p.expanded) continue;
 
-                    if (m.expanded) {
-                        for (Setting s : m.settings) {
-                            if (s instanceof SliderSetting) {
-                                SliderSetting slider = (SliderSetting) s;
-                                if (isHovered(mouseX, mouseY, p.x + 5, y + 2, PANEL_WIDTH - 10, 8)) {
-                                    slider.dragging = true;
-                                    updateSlider(slider, mouseX, p.x);
-                                    return;
-                                }
-                                y += s.getHeight();
-                            } else if (s instanceof TextFieldSetting) {
-                                TextFieldSetting tf = (TextFieldSetting) s;
-                                if (isHovered(mouseX, mouseY, p.x + 5, y + 12, PANEL_WIDTH - 10, 10)) {
-                                    tf.focused = true;
-                                    return;
-                                }
-                                y += s.getHeight();
-                            } else {
-                                y += s.getHeight();
-                            }
+            int y = p.y + TITLE_HEIGHT;
+            for (Module m : ModuleManager.getByCategory(p.category)) {
+                if (isHovered(mouseX, mouseY, p.x, y, PANEL_WIDTH, ROW_HEIGHT)) {
+                    if (mouseButton == 0) m.toggle();
+                    else if (mouseButton == 1) {
+                        // Закрываем все остальные подпанели
+                        settingsPanels.clear();
+                        for (Module other : ModuleManager.getAll()) other.expanded = false;
+                        if (!m.expanded) {
+                            m.expanded = true;
+                            settingsPanels.add(new SettingsPanel(m,
+                                    p.x + PANEL_WIDTH + 4,
+                                    y));
+                        } else {
+                            m.expanded = false;
                         }
                     }
+                    return;
+                }
+                y += ROW_HEIGHT;
+            }
+        }
+
+        // 2. Клики по панелям настроек
+        for (SettingsPanel sp : settingsPanels) {
+            if (isHovered(mouseX, mouseY, sp.x, sp.y, SETTINGS_WIDTH, 14)) {
+                if (mouseButton == 0) {
+                    sp.dragging = true;
+                    sp.dragOffsetX = mouseX - sp.x;
+                    sp.dragOffsetY = mouseY - sp.y;
+                }
+                return;
+            }
+
+            int cy = sp.y + 16;
+            for (Setting s : sp.module.settings) {
+                if (s instanceof SliderSetting) {
+                    SliderSetting slider = (SliderSetting) s;
+                    if (isHovered(mouseX, mouseY, sp.x + 4, cy + 10, SETTINGS_WIDTH - 8, 6)) {
+                        slider.dragging = true;
+                        updateSlider(slider, mouseX, sp.x);
+                        return;
+                    }
+                    cy += s.getHeight();
+                } else if (s instanceof TextFieldSetting) {
+                    TextFieldSetting tf = (TextFieldSetting) s;
+                    if (isHovered(mouseX, mouseY, sp.x + 4, cy + 10, SETTINGS_WIDTH - 8, 10)) {
+                        tf.focused = true;
+                        return;
+                    }
+                    cy += s.getHeight();
+                } else if (s instanceof ButtonSetting) {
+                    if (isHovered(mouseX, mouseY, sp.x + 4, cy + 1, SETTINGS_WIDTH - 8, 14)) {
+                        if (mouseButton == 0) ((ButtonSetting) s).action.run();
+                        return;
+                    }
+                    cy += s.getHeight();
+                } else {
+                    cy += s.getHeight();
                 }
             }
         }
@@ -301,6 +382,7 @@ public class ClickGui extends GuiScreen {
     @Override
     protected void mouseReleased(int mouseX, int mouseY, int state) {
         for (Panel p : panels) p.dragging = false;
+        for (SettingsPanel sp : settingsPanels) sp.dragging = false;
         for (Module m : ModuleManager.getAll())
             for (Setting s : m.settings)
                 if (s instanceof SliderSetting) ((SliderSetting) s).dragging = false;
@@ -309,18 +391,35 @@ public class ClickGui extends GuiScreen {
 
     @Override
     protected void mouseClickMove(int mouseX, int mouseY, int clickedMouseButton, long timeSinceLastClick) {
+        // Перетаскивание панелей категорий
         for (Panel p : panels) {
             if (p.dragging) {
                 p.x = mouseX - p.dragOffsetX;
                 p.y = mouseY - p.dragOffsetY;
+                for (SettingsPanel sp : settingsPanels) {
+                    for (Module m : ModuleManager.getByCategory(p.category)) {
+                        if (sp.module == m && m.expanded) {
+                            int y = p.y + TITLE_HEIGHT;
+                            for (Module mm : ModuleManager.getByCategory(p.category)) {
+                                if (mm == m) break;
+                                y += ROW_HEIGHT;
+                            }
+                            sp.x = p.x + PANEL_WIDTH + 4;
+                            sp.y = y;
+                        }
+                    }
+                }
             }
         }
-        for (Panel p : panels) {
-            for (Module m : ModuleManager.getByCategory(p.category)) {
-                for (Setting s : m.settings) {
-                    if (s instanceof SliderSetting && ((SliderSetting) s).dragging) {
-                        updateSlider((SliderSetting) s, mouseX, p.x);
-                    }
+        // Перетаскивание панелей настроек (не двигает панель категории)
+        for (SettingsPanel sp : settingsPanels) {
+            if (sp.dragging) {
+                sp.x = mouseX - sp.dragOffsetX;
+                sp.y = mouseY - sp.dragOffsetY;
+            }
+            for (Setting s : sp.module.settings) {
+                if (s instanceof SliderSetting && ((SliderSetting) s).dragging) {
+                    updateSlider((SliderSetting) s, mouseX, sp.x);
                 }
             }
         }
@@ -328,8 +427,8 @@ public class ClickGui extends GuiScreen {
     }
 
     private void updateSlider(SliderSetting slider, int mouseX, int panelX) {
-        int trackX = panelX + 5;
-        int trackWidth = PANEL_WIDTH - 10;
+        int trackX = panelX + 4;
+        int trackWidth = SETTINGS_WIDTH - 8;
         double ratio = (double)(mouseX - trackX) / trackWidth;
         ratio = Math.max(0, Math.min(1, ratio));
         slider.value = slider.min + ratio * (slider.max - slider.min);
@@ -368,8 +467,8 @@ public class ClickGui extends GuiScreen {
         private final Minecraft mc = Minecraft.getMinecraft();
         private float normalGamma = -1.0F;
         private long lastAttackTime = 0;
-        private int lastSlot = -1;
-        // ElytraFly
+        private int lastSlot = -1; // Added for Scaffold
+        // Added for ElytraFly
         private boolean isWearingElytra(EntityPlayer player) {
             return player.getItemStackFromSlot(EntityEquipmentSlot.CHEST).getItem() instanceof ItemElytra;
         }
@@ -392,7 +491,7 @@ public class ClickGui extends GuiScreen {
             }
             return -1;
         }
-        // AutoTotem
+        // Added for AutoTotem
         private int findTotemSlot() {
             for (int i = 9; i < 36; i++) {
                 ItemStack stack = mc.player.inventory.getStackInSlot(i);
@@ -468,6 +567,9 @@ public class ClickGui extends GuiScreen {
             if (fly != null && fly.isEnabled()) {
                 float yaw = (float) Math.toRadians(mc.player.rotationYaw);
                 double speed = 0.8;
+                for (Setting s : fly.settings)
+                    if (s instanceof SliderSetting && s.name.equals("Speed"))
+                        speed = ((SliderSetting) s).value;
                 double mx = 0.0, mz = 0.0, my = 0.0;
 
                 if (mc.gameSettings.keyBindJump.isKeyDown())  my =  0.5;
@@ -497,6 +599,7 @@ public class ClickGui extends GuiScreen {
                 mc.player.motionZ = mz;
             }
             // KillAura
+            // Edited: Added entity living kick support
             if (killaura != null && killaura.isEnabled()) {
                 long now = System.currentTimeMillis();
                 if (now - lastAttackTime >= 100) {
@@ -536,7 +639,7 @@ public class ClickGui extends GuiScreen {
                 }
             }
 
-        // Scaffold
+        // Added: Scaffold
         if (scaffold != null && scaffold.isEnabled()) {
             int bx = MathHelper.floor(mc.player.posX);
             int by = MathHelper.floor(mc.player.posY) - 1;
@@ -575,7 +678,7 @@ public class ClickGui extends GuiScreen {
                 }
             }
         }
-        // ElytraFly
+        // Added: ElytraFly
         if (elytrafly != null && elytrafly.isEnabled()) {
             ItemStack chest = mc.player.getItemStackFromSlot(EntityEquipmentSlot.CHEST);
             if (chest.getItem() instanceof ItemElytra && ItemElytra.isUsable(chest)) {
