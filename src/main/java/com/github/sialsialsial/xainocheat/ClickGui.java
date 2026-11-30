@@ -593,7 +593,7 @@ public class ClickGui extends GuiScreen {
                 mc.player.motionY = my;
                 mc.player.motionZ = mz;
             }
-            // AimBow
+            // Added: AimBow
             if (aimbow != null && aimbow.isEnabled()
                     && mc.player.getHeldItemMainhand().getItem() == Items.BOW) {
                 EntityLivingBase target = null;
@@ -671,7 +671,6 @@ public class ClickGui extends GuiScreen {
             }
 
             // KillAura
-            // Edited: Added entity living kick support
             if (killaura != null && killaura.isEnabled()) {
                 long now = System.currentTimeMillis();
                 if (now - lastAttackTime >= 100) {
@@ -711,7 +710,7 @@ public class ClickGui extends GuiScreen {
                 }
             }
 
-        // Added: Scaffold
+        // Scaffold
         if (scaffold != null && scaffold.isEnabled()) {
             int bx = MathHelper.floor(mc.player.posX);
             int by = MathHelper.floor(mc.player.posY) - 1;
@@ -750,7 +749,7 @@ public class ClickGui extends GuiScreen {
                 }
             }
         }
-         Added: ElytraFly
+        // ElytraFly
         if (elytrafly != null && elytrafly.isEnabled()) {
             ItemStack chest = mc.player.getItemStackFromSlot(EntityEquipmentSlot.CHEST);
             if (chest.getItem() instanceof ItemElytra && ItemElytra.isUsable(chest)) {
@@ -793,7 +792,7 @@ public class ClickGui extends GuiScreen {
                 }
             }
         }
-         AutoTotem
+        // AutoTotem
         if (autototem != null && autototem.isEnabled()) {
             if (mc.player.openContainer == mc.player.inventoryContainer) {
                 ItemStack offhand = mc.player.getHeldItemOffhand();
@@ -821,7 +820,7 @@ public class ClickGui extends GuiScreen {
         }
     }
 
-         ESP
+        // ESP
         @SubscribeEvent
         public void onRenderWorldLast(RenderWorldLastEvent event) {
             Module esp = ModuleManager.getByName("ESP");
@@ -835,7 +834,7 @@ public class ClickGui extends GuiScreen {
             double py = player.lastTickPosY + (player.posY - player.lastTickPosY) * partialTicks;
             double pz = player.lastTickPosZ + (player.posZ - player.lastTickPosZ) * partialTicks;
 
-             saving OpenGL status
+            // saving OpenGL status
             GlStateManager.pushMatrix();
             GlStateManager.disableTexture2D();
             GlStateManager.disableDepth();
@@ -891,7 +890,7 @@ public class ClickGui extends GuiScreen {
 
             GL11.glPopMatrix();
 
-             Recovery OpenGL
+            // Recovery OpenGL
             GlStateManager.disableBlend();
             GlStateManager.depthMask(true);
             GlStateManager.enableDepth();
@@ -918,7 +917,7 @@ public class ClickGui extends GuiScreen {
             GL11.glEnd();
         }
 
-         NoFall
+        // NoFall
         @SubscribeEvent
         public void onFall(LivingFallEvent event) {
             Module nofall = ModuleManager.getByName("NoFall");
