@@ -21,6 +21,9 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.item.EntityItem;
+import net.minecraft.entity.item.EntityArmorStand;
+import net.minecraft.entity.passive.EntityAnimal;
+import net.minecraft.entity.monster.IMob;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.projectile.EntityArrow;
 import net.minecraft.tileentity.TileEntity;
@@ -124,6 +127,7 @@ public class ClickGui extends GuiScreen {
             if (!modules.isEmpty()) return;
             add(new Module("KillAura", Category.COMBAT));
             add(new Module("AutoTotem", Category.COMBAT));
+            add(new Module("AimBow", Category.COMBAT)); // Added for AimBow
 
             Module fly = new Module("Fly", Category.MOVEMENT);
             fly.settings.add(new TextSetting("Speed"));
@@ -216,9 +220,7 @@ public class ClickGui extends GuiScreen {
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         drawRect(0, 0, width, height, 0x66000000);
-        // 1. Панели категорий
         for (Panel p : panels) drawPanel(p, mouseX, mouseY);
-        // 2. Отдельные панели настроек
         for (SettingsPanel sp : settingsPanels) drawSettingsPanel(sp, mouseX, mouseY);
         super.drawScreen(mouseX, mouseY, partialTicks);
     }
@@ -292,13 +294,9 @@ public class ClickGui extends GuiScreen {
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
         if (mouseButton != 0 && mouseButton != 1) return;
-
-        // Снимаем фокус со всех текстовых полей при любом клике
         for (Module m : ModuleManager.getAll())
             for (Setting s : m.settings)
                 if (s instanceof TextFieldSetting) ((TextFieldSetting) s).focused = false;
-
-        // 1. Клики по панелям категорий
         for (Panel p : panels) {
             if (isHovered(mouseX, mouseY, p.x, p.y, PANEL_WIDTH, TITLE_HEIGHT)) {
                 if (mouseButton == 0) {
@@ -320,7 +318,6 @@ public class ClickGui extends GuiScreen {
                 if (isHovered(mouseX, mouseY, p.x, y, PANEL_WIDTH, ROW_HEIGHT)) {
                     if (mouseButton == 0) m.toggle();
                     else if (mouseButton == 1) {
-                        // Закрываем все остальные подпанели
                         settingsPanels.clear();
                         for (Module other : ModuleManager.getAll()) other.expanded = false;
                         if (!m.expanded) {
@@ -338,7 +335,6 @@ public class ClickGui extends GuiScreen {
             }
         }
 
-        // 2. Клики по панелям настроек
         for (SettingsPanel sp : settingsPanels) {
             if (isHovered(mouseX, mouseY, sp.x, sp.y, SETTINGS_WIDTH, 14)) {
                 if (mouseButton == 0) {
@@ -391,7 +387,6 @@ public class ClickGui extends GuiScreen {
 
     @Override
     protected void mouseClickMove(int mouseX, int mouseY, int clickedMouseButton, long timeSinceLastClick) {
-        // Перетаскивание панелей категорий
         for (Panel p : panels) {
             if (p.dragging) {
                 p.x = mouseX - p.dragOffsetX;
@@ -411,7 +406,6 @@ public class ClickGui extends GuiScreen {
                 }
             }
         }
-        // Перетаскивание панелей настроек (не двигает панель категории)
         for (SettingsPanel sp : settingsPanels) {
             if (sp.dragging) {
                 sp.x = mouseX - sp.dragOffsetX;
@@ -521,6 +515,7 @@ public class ClickGui extends GuiScreen {
             Module elytrafly = ModuleManager.getByName("ElytraFly"); // Added for ElytraFly
             Module autototem = ModuleManager.getByName("AutoTotem"); // Added for AutoTotem
             Module fastuse = ModuleManager.getByName("FastUse"); // Added for FastUse
+            Module aimbow = ModuleManager.getByName("AimBow"); // Added for AimBow
 
             // Added: FastUse
             // FastUse
@@ -598,6 +593,83 @@ public class ClickGui extends GuiScreen {
                 mc.player.motionY = my;
                 mc.player.motionZ = mz;
             }
+            // AimBow
+            if (aimbow != null && aimbow.isEnabled()
+                    && mc.player.getHeldItemMainhand().getItem() == Items.BOW) {
+                EntityLivingBase target = null;
+                double bestDistance = 48.0D * 48.0D;
+
+                for (Entity entity : mc.world.loadedEntityList) {
+                    if (entity instanceof EntityArmorStand) continue;
+                    if (!(entity instanceof EntityLivingBase)) continue;
+
+                    EntityLivingBase living = (EntityLivingBase) entity;
+                    if (living == mc.player || living.isDead || living.getHealth() <= 0.0F) continue;
+
+                    if (!(living instanceof EntityPlayer
+                            || living instanceof EntityAnimal
+                            || living instanceof IMob)) continue;
+
+                    double distance = mc.player.getDistanceSq(living);
+                    if (distance < bestDistance) {
+                        bestDistance = distance;
+                        target = living;
+                    }
+                }
+
+                if (target != null) {
+                    double draw = 1.0D;
+                    if (mc.player.isHandActive()
+                            && mc.player.getActiveItemStack().getItem() == Items.BOW) {
+                        draw = mc.player.getItemInUseCount() / 20.0D;
+                        draw = (draw * draw + draw * 2.0D) / 3.0D;
+                        draw = Math.min(draw, 1.0D);
+                    }
+
+                    double velocity = draw * 3.0D;
+                    double gravity = 0.05D;
+                    double startX = mc.player.posX;
+                    double startY = mc.player.posY + mc.player.getEyeHeight();
+                    double startZ = mc.player.posZ;
+                    double motionX = target.posX - target.lastTickPosX;
+                    double motionY = target.posY - target.lastTickPosY;
+                    double motionZ = target.posZ - target.lastTickPosZ;
+                    double targetX = target.posX;
+                    double targetY = target.posY + target.getEyeHeight() * 0.5D;
+                    double targetZ = target.posZ;
+                    double pitchRadians = 0.0D;
+
+                    for (int i = 0; i < 4; i++) {
+                        double dx = targetX - startX;
+                        double dz = targetZ - startZ;
+                        double horizontal = Math.sqrt(dx * dx + dz * dz);
+                        double dy = targetY - startY;
+                        double v2 = velocity * velocity;
+                        double discriminant = v2 * v2 - gravity
+                                * (gravity * horizontal * horizontal + 2.0D * dy * v2);
+                        if (discriminant < 0.0D || horizontal < 0.001D || velocity < 0.1D) break;
+
+                        double tan = (v2 - Math.sqrt(discriminant)) / (gravity * horizontal);
+                        pitchRadians = Math.atan(tan);
+                        double cosPitch = Math.cos(pitchRadians);
+                        if (cosPitch <= 0.001D) break;
+
+                        double flightTime = horizontal / (velocity * cosPitch);
+                        targetX = target.posX + motionX * flightTime;
+                        targetY = target.posY + target.getEyeHeight() * 0.5D
+                                + motionY * flightTime;
+                        targetZ = target.posZ + motionZ * flightTime;
+                    }
+
+                    double dx = targetX - startX;
+                    double dz = targetZ - startZ;
+                    float yaw = (float) (Math.atan2(dz, dx) * 180.0D / Math.PI) - 90.0F;
+                    float pitch = (float) (-pitchRadians * 180.0D / Math.PI);
+                    mc.player.rotationYaw = yaw;
+                    mc.player.rotationPitch = pitch;
+                }
+            }
+
             // KillAura
             // Edited: Added entity living kick support
             if (killaura != null && killaura.isEnabled()) {
@@ -678,7 +750,7 @@ public class ClickGui extends GuiScreen {
                 }
             }
         }
-        // Added: ElytraFly
+         Added: ElytraFly
         if (elytrafly != null && elytrafly.isEnabled()) {
             ItemStack chest = mc.player.getItemStackFromSlot(EntityEquipmentSlot.CHEST);
             if (chest.getItem() instanceof ItemElytra && ItemElytra.isUsable(chest)) {
@@ -721,7 +793,7 @@ public class ClickGui extends GuiScreen {
                 }
             }
         }
-        // AutoTotem
+         AutoTotem
         if (autototem != null && autototem.isEnabled()) {
             if (mc.player.openContainer == mc.player.inventoryContainer) {
                 ItemStack offhand = mc.player.getHeldItemOffhand();
@@ -749,7 +821,7 @@ public class ClickGui extends GuiScreen {
         }
     }
 
-        // ESP
+         ESP
         @SubscribeEvent
         public void onRenderWorldLast(RenderWorldLastEvent event) {
             Module esp = ModuleManager.getByName("ESP");
@@ -763,7 +835,7 @@ public class ClickGui extends GuiScreen {
             double py = player.lastTickPosY + (player.posY - player.lastTickPosY) * partialTicks;
             double pz = player.lastTickPosZ + (player.posZ - player.lastTickPosZ) * partialTicks;
 
-            // saving OpenGL status
+             saving OpenGL status
             GlStateManager.pushMatrix();
             GlStateManager.disableTexture2D();
             GlStateManager.disableDepth();
@@ -819,7 +891,7 @@ public class ClickGui extends GuiScreen {
 
             GL11.glPopMatrix();
 
-            // Recovery OpenGL
+             Recovery OpenGL
             GlStateManager.disableBlend();
             GlStateManager.depthMask(true);
             GlStateManager.enableDepth();
@@ -846,7 +918,7 @@ public class ClickGui extends GuiScreen {
             GL11.glEnd();
         }
 
-        // NoFall
+         NoFall
         @SubscribeEvent
         public void onFall(LivingFallEvent event) {
             Module nofall = ModuleManager.getByName("NoFall");
