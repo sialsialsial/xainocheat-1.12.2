@@ -126,8 +126,10 @@ public class ClickGui extends GuiScreen {
         public static void init() {
             if (!modules.isEmpty()) return;
             add(new Module("KillAura", Category.COMBAT));
+            Module aimbow = new Module("AimBow", Category.COMBAT);
+            aimbow.settings.add(new SliderSetting("Range", 16.0, 1.0, 48.0));
+            add(aimbow);
             add(new Module("AutoTotem", Category.COMBAT));
-            add(new Module("AimBow", Category.COMBAT)); // Added for AimBow
 
             Module fly = new Module("Fly", Category.MOVEMENT);
             fly.settings.add(new TextSetting("Speed"));
@@ -317,24 +319,23 @@ public class ClickGui extends GuiScreen {
             for (Module m : ModuleManager.getByCategory(p.category)) {
                 if (isHovered(mouseX, mouseY, p.x, y, PANEL_WIDTH, ROW_HEIGHT)) {
                     if (mouseButton == 0) m.toggle();
-                    else if (mouseButton == 1) {
-                        settingsPanels.clear();
-                        for (Module other : ModuleManager.getAll()) other.expanded = false;
-                        if (!m.expanded) {
-                            m.expanded = true;
-                            settingsPanels.add(new SettingsPanel(m,
-                                    p.x + PANEL_WIDTH + 4,
-                                    y));
-                        } else {
-                            m.expanded = false;
-                        }
-                    }
+                    //else if (mouseButton == 1) {
+                        //settingsPanels.clear();
+                        //for (Module other : ModuleManager.getAll()) other.expanded = false;
+                        //if (!m.expanded) {
+                            //m.expanded = true;
+                            //settingsPanels.add(new SettingsPanel(m,
+                                    //p.x + PANEL_WIDTH + 4,
+                                    //y));
+                        //} else {
+                            //m.expanded = false;
+                        //}
+                    //}
                     return;
                 }
                 y += ROW_HEIGHT;
             }
         }
-
         for (SettingsPanel sp : settingsPanels) {
             if (isHovered(mouseX, mouseY, sp.x, sp.y, SETTINGS_WIDTH, 14)) {
                 if (mouseButton == 0) {
@@ -511,13 +512,12 @@ public class ClickGui extends GuiScreen {
             Module jumphack   = ModuleManager.getByName("JumpHack");
             Module fly   = ModuleManager.getByName("Fly");
             Module killaura = ModuleManager.getByName("KillAura");
-            Module scaffold = ModuleManager.getByName("Scaffold"); // Added for Scaffold
-            Module elytrafly = ModuleManager.getByName("ElytraFly"); // Added for ElytraFly
-            Module autototem = ModuleManager.getByName("AutoTotem"); // Added for AutoTotem
-            Module fastuse = ModuleManager.getByName("FastUse"); // Added for FastUse
+            Module scaffold = ModuleManager.getByName("Scaffold");
+            Module elytrafly = ModuleManager.getByName("ElytraFly");
+            Module autototem = ModuleManager.getByName("AutoTotem");
+            Module fastuse = ModuleManager.getByName("FastUse");
             Module aimbow = ModuleManager.getByName("AimBow"); // Added for AimBow
 
-            // Added: FastUse
             // FastUse
             if (fastuse != null && fastuse.isEnabled()) {
                 if (mc.gameSettings.keyBindUseItem.isKeyDown()) {
@@ -578,7 +578,6 @@ public class ClickGui extends GuiScreen {
                     mx += Math.sin(yaw) * speed;
                     mz -= Math.cos(yaw) * speed;
                 }
-                // Fixed: strafe movement directions
                 // Стрейфыы
                 if (mc.gameSettings.keyBindLeft.isKeyDown()) {
                     mx += Math.cos(yaw) * speed;
@@ -593,11 +592,17 @@ public class ClickGui extends GuiScreen {
                 mc.player.motionY = my;
                 mc.player.motionZ = mz;
             }
-            // Added: AimBow
+            // Added: range of trigger
+            // AimBow
             if (aimbow != null && aimbow.isEnabled()
                     && mc.player.getHeldItemMainhand().getItem() == Items.BOW) {
                 EntityLivingBase target = null;
-                double bestDistance = 48.0D * 48.0D;
+                double range = 16.0D;
+                for (Setting s : aimbow.settings)
+                    if (s instanceof SliderSetting && s.name.equals("Range"))
+                        range = ((SliderSetting) s).value;
+                double bestDistance = range * range;
+                Vec3d eyePos = mc.player.getPositionEyes(1.0F);
 
                 for (Entity entity : mc.world.loadedEntityList) {
                     if (entity instanceof EntityArmorStand) continue;
@@ -611,10 +616,21 @@ public class ClickGui extends GuiScreen {
                             || living instanceof IMob)) continue;
 
                     double distance = mc.player.getDistanceSq(living);
-                    if (distance < bestDistance) {
-                        bestDistance = distance;
-                        target = living;
-                    }
+                    if (distance >= bestDistance) continue;
+
+                    Vec3d targetPos = new Vec3d(
+                            living.posX,
+                            living.posY + living.getEyeHeight() * 0.5D,
+                            living.posZ
+                    );
+                    RayTraceResult blockTrace = mc.world.rayTraceBlocks(
+                            eyePos, targetPos, false, true, false
+                    );
+                    if (blockTrace != null
+                            && blockTrace.typeOfHit == RayTraceResult.Type.BLOCK) continue;
+
+                    bestDistance = distance;
+                    target = living;
                 }
 
                 if (target != null) {
