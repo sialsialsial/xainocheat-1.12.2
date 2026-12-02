@@ -319,18 +319,18 @@ public class ClickGui extends GuiScreen {
             for (Module m : ModuleManager.getByCategory(p.category)) {
                 if (isHovered(mouseX, mouseY, p.x, y, PANEL_WIDTH, ROW_HEIGHT)) {
                     if (mouseButton == 0) m.toggle();
-                    //else if (mouseButton == 1) {
+                    else if (mouseButton == 1) {
                         //settingsPanels.clear();
                         //for (Module other : ModuleManager.getAll()) other.expanded = false;
-                        //if (!m.expanded) {
-                            //m.expanded = true;
-                            //settingsPanels.add(new SettingsPanel(m,
-                                    //p.x + PANEL_WIDTH + 4,
-                                    //y));
-                        //} else {
-                            //m.expanded = false;
-                        //}
-                    //}
+                        if (!m.expanded) {
+                            m.expanded = true;
+                            settingsPanels.add(new SettingsPanel(m,
+                                    p.x + PANEL_WIDTH + 4,
+                                    /y));
+                        } else {
+                            m.expanded = false;
+                        }
+                    }
                     return;
                 }
                 y += ROW_HEIGHT;
