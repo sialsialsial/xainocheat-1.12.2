@@ -326,7 +326,7 @@ public class ClickGui extends GuiScreen {
                             m.expanded = true;
                             settingsPanels.add(new SettingsPanel(m,
                                     p.x + PANEL_WIDTH + 4,
-                                    /y));
+                                    y));
                         } else {
                             m.expanded = false;
                         }
