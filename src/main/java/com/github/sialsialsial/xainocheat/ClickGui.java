@@ -676,16 +676,17 @@ public class ClickGui extends GuiScreen {
             }
             return -1;
         }
-        // Added for Timer
+        // Added for Timer (again)
         private float getTimerTickLength(Minecraft mc) {
             Timer timer = ReflectionHelper.getPrivateValue(
                 Minecraft.class, mc, "timer", "field_71428_T"
             );
+
             return ReflectionHelper.getPrivateValue(
-                Timer.class, timer, "tickLength", "field_74281_c"
+                Timer.class, timer, "tickLength", "field_74281_c", "field_74281_c"
             );
         }
-        // Also Added for Timer
+        // Also Added for Timer (Again)
         private void setTimerTickLength(Minecraft mc, float value) {
             Timer timer = ReflectionHelper.getPrivateValue(
                 Minecraft.class, mc, "timer", "field_71428_T"
