@@ -134,7 +134,7 @@ public class ClickGui extends GuiScreen {
         COMBAT("Combat"),
         MOVEMENT("Movement"),
         RENDER("Render"),
-        WORLD("World"),
+        WORLD("World");
 
         public final String title;
         Category(String title) { this.title = title; }
