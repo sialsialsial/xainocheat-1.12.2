@@ -201,10 +201,6 @@ public class ClickGui extends GuiScreen {
             esp.settings.add(new BooleanSetting("Chests", true));
             add(esp);
             add(new Module("FullBright", Category.RENDER));
-
-            Module timer = new Module("Timer", Category.WORLD);
-            timer.settings.add(new SliderSetting("Speed", 1.0, 0.1, 5.0));
-            add(timer);
             add(new Module("Scaffold", Category.WORLD));
             add(new Module("FastUse", Category.WORLD));
 
@@ -639,16 +635,6 @@ public class ClickGui extends GuiScreen {
         private long lastAttackTime = 0;
         private long lastConfigSave = 0;
         private int lastSlot = -1;
-        private void printTimerFields() {
-            for (java.lang.reflect.Field field : mc.timer.getClass().getDeclaredFields()) {
-                System.out.println(
-                    "[XainoCheat] Timer field: "
-                    + field.getName()
-                    + " / "
-                    + field.getType().getName()
-                );
-            }
-        }
         private boolean isWearingElytra(EntityPlayer player) {
             return player.getItemStackFromSlot(EntityEquipmentSlot.CHEST).getItem() instanceof ItemElytra;
         }
@@ -686,35 +672,16 @@ public class ClickGui extends GuiScreen {
             }
             return -1;
         }
-        // Added for Timer (again)
-        private float getTimerTickLength(Minecraft mc) {
-            Timer timer = ReflectionHelper.getPrivateValue(
-                Minecraft.class, mc, "timer", "field_71428_T"
-            );
-
-            return ReflectionHelper.getPrivateValue(
-                Timer.class, timer, "tickLength", "field_74281_c", "field_74281_c"
-            );
-        }
-        // Also Added for Timer (Again)
-        private void setTimerTickLength(Minecraft mc, float value) {
-            Timer timer = ReflectionHelper.getPrivateValue(
-                Minecraft.class, mc, "timer", "field_71428_T"
-            );
-            ReflectionHelper.setPrivateValue(
-                Timer.class, timer, value, "tickLength", "field_74281_c"
-            );
-        }
 
         @SubscribeEvent
         public void onClientTick(TickEvent.ClientTickEvent event) {
             if (event.phase != TickEvent.Phase.END) return;
             ModuleManager.init();
             if (mc.player == null || mc.world == null) {
-                if (normalTickLength >= 0.0F) {
-                    setTimerTickLength(mc, normalTickLength);
-                    normalTickLength = -1.0F;
-                }
+                //if (normalTickLength >= 0.0F) {
+                    //setTimerTickLength(mc, normalTickLength);
+                    //normalTickLength = -1.0F;
+                //}
                 return;
             }
 
@@ -732,7 +699,6 @@ public class ClickGui extends GuiScreen {
             Module autototem = ModuleManager.getByName("AutoTotem");
             Module fastuse = ModuleManager.getByName("FastUse");
             Module aimbow = ModuleManager.getByName("AimBow"); // Added for AimBow
-            Module timer = ModuleManager.getByName("Timer"); // Added for Timer
 
             // FastUse
             if (fastuse != null && fastuse.isEnabled()) {
@@ -982,21 +948,6 @@ public class ClickGui extends GuiScreen {
                     }
                 }
             }
-
-        // Added: Timer
-        if (timer != null && timer.isEnabled()) {
-            double speed = 1.0D;
-            for (Setting setting : timer.settings)
-                if (setting instanceof SliderSetting && setting.name.equals("Speed"))
-                    speed = ((SliderSetting) setting).value;
-            if (normalTickLength < 0.0F) {
-                normalTickLength = getTimerTickLength(mc);
-            }
-            setTimerTickLength(mc, (float) (50.0D / speed));
-        } else if (normalTickLength >= 0.0F) {
-            setTimerTickLength(mc, normalTickLength);
-            normalTickLength = -1.0F;
-        }
 
         // Scaffold
         if (scaffold != null && scaffold.isEnabled()) {
