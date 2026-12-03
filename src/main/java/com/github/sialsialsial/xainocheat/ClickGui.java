@@ -40,8 +40,14 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.input.Keyboard;
 
 import java.io.IOException;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Properties;
 
 public class ClickGui extends GuiScreen {
 
@@ -80,6 +86,15 @@ public class ClickGui extends GuiScreen {
         @Override public int getHeight() { return 12; }
     }
 
+    public static class BooleanSetting extends Setting {
+        public boolean value;
+        public BooleanSetting(String name, boolean value) {
+            super(name);
+            this.value = value;
+        }
+        @Override public int getHeight() { return 14; }
+    }
+
     public static class ButtonSetting extends Setting {
         public final Runnable action;
         public ButtonSetting(String name, Runnable action) {
@@ -104,8 +119,14 @@ public class ClickGui extends GuiScreen {
         }
 
         public boolean isEnabled() { return enabled; }
-        public void setEnabled(boolean e) { this.enabled = e; }
-        public void toggle() { this.enabled = !this.enabled; }
+        public void setEnabled(boolean e) {
+            this.enabled = e;
+            ModuleManager.saveConfig();
+        }
+        public void toggle() {
+            this.enabled = !this.enabled;
+            ModuleManager.saveConfig();
+        }
     }
 
     // Category
@@ -113,7 +134,7 @@ public class ClickGui extends GuiScreen {
         COMBAT("Combat"),
         MOVEMENT("Movement"),
         RENDER("Render"),
-        WORLD("World"); // Added: new category (panel), specialy for scaffold
+        WORLD("World"),
 
         public final String title;
         Category(String title) { this.title = title; }
@@ -122,12 +143,26 @@ public class ClickGui extends GuiScreen {
     // ModuleManager
     public static class ModuleManager {
         private static final List<Module> modules = new ArrayList<>();
+        private static boolean configLoaded = false;
+        private static final Map<Category, int[]> panelPositions = new EnumMap<>(Category.class);
 
         public static void init() {
             if (!modules.isEmpty()) return;
-            add(new Module("KillAura", Category.COMBAT));
+
+            Module killaura = new Module("KillAura", Category.COMBAT);
+            killaura.settings.add(new SliderSetting("Range", 4.0, 1.0, 6.0));
+            killaura.settings.add(new BooleanSetting("Players", true));
+            killaura.settings.add(new BooleanSetting("Animals", true));
+            killaura.settings.add(new BooleanSetting("Monsters", true));
+            killaura.settings.add(new BooleanSetting("ArmorStands", false));
+            add(killaura);
+
             Module aimbow = new Module("AimBow", Category.COMBAT);
             aimbow.settings.add(new SliderSetting("Range", 16.0, 1.0, 48.0));
+            aimbow.settings.add(new BooleanSetting("Players", true));
+            aimbow.settings.add(new BooleanSetting("Animals", true));
+            aimbow.settings.add(new BooleanSetting("Monsters", true));
+            aimbow.settings.add(new BooleanSetting("ArmorStands", false));
             add(aimbow);
             add(new Module("AutoTotem", Category.COMBAT));
 
@@ -136,19 +171,126 @@ public class ClickGui extends GuiScreen {
             fly.settings.add(new SliderSetting("Speed", 0.8, 0.1, 3.0));
             fly.settings.add(new TextFieldSetting("Mode", "Vanilla"));
             fly.settings.add(new ButtonSetting("Reset Speed", () -> {
-                for (Setting s : fly.settings)
-                    if (s instanceof SliderSetting) ((SliderSetting) s).value = 0.8;
+                for (Setting setting : fly.settings)
+                    if (setting instanceof SliderSetting) ((SliderSetting) setting).value = 0.8;
+                saveConfig();
             }));
             add(fly);
-            add(new Module("JumpHack", Category.MOVEMENT));
-            add(new Module("NoFall", Category.MOVEMENT));
-            add(new Module("ElytraFly", Category.MOVEMENT));
 
-            add(new Module("ESP", Category.RENDER));
+            Module jumphack = new Module("JumpHack", Category.MOVEMENT);
+            jumphack.settings.add(new SliderSetting("Vertical Speed", 0.5, 0.1, 2.0));
+            add(jumphack);
+            add(new Module("NoFall", Category.MOVEMENT));
+
+            Module elytrafly = new Module("ElytraFly", Category.MOVEMENT);
+            elytrafly.settings.add(new SliderSetting("Speed", 1.2, 0.1, 3.0));
+            elytrafly.settings.add(new SliderSetting("Vertical Speed", 0.6, 0.1, 2.0));
+            add(elytrafly);
+
+            Module esp = new Module("ESP", Category.RENDER);
+            esp.settings.add(new BooleanSetting("Players", true));
+            esp.settings.add(new BooleanSetting("Animals", true));
+            esp.settings.add(new BooleanSetting("Monsters", true));
+            esp.settings.add(new BooleanSetting("ArmorStands", false));
+            esp.settings.add(new BooleanSetting("Items", true));
+            esp.settings.add(new BooleanSetting("Arrows", true));
+            esp.settings.add(new BooleanSetting("Chests", true));
+            add(esp);
             add(new Module("FullBright", Category.RENDER));
 
+            Module timer = new Module("Timer", Category.WORLD);
+            timer.settings.add(new SliderSetting("Speed", 1.0, 0.1, 5.0));
+            add(timer);
             add(new Module("Scaffold", Category.WORLD));
             add(new Module("FastUse", Category.WORLD));
+
+            loadConfig();
+        }
+
+        public static void saveConfig() {
+            if (!configLoaded) return;
+            Properties properties = new Properties();
+            for (Map.Entry<Category, int[]> entry : panelPositions.entrySet()) {
+                properties.setProperty("panel." + entry.getKey().name() + ".x",
+                        Integer.toString(entry.getValue()[0]));
+                properties.setProperty("panel." + entry.getKey().name() + ".y",
+                        Integer.toString(entry.getValue()[1]));
+            }
+            for (Module module : modules) {
+                properties.setProperty("module." + module.name + ".enabled",
+                        Boolean.toString(module.isEnabled()));
+                for (Setting setting : module.settings) {
+                    String key = "setting." + module.name + "." + setting.name;
+                    if (setting instanceof SliderSetting)
+                        properties.setProperty(key, Double.toString(((SliderSetting) setting).value));
+                    else if (setting instanceof BooleanSetting)
+                        properties.setProperty(key, Boolean.toString(((BooleanSetting) setting).value));
+                    else if (setting instanceof TextFieldSetting)
+                        properties.setProperty(key, ((TextFieldSetting) setting).text);
+                }
+            }
+
+            File file = new File(Minecraft.getMinecraft().gameDir, "data0.txt");
+            try (FileOutputStream output = new FileOutputStream(file)) {
+                properties.store(output, "XainoCheat settings");
+            } catch (IOException ignored) {
+            }
+        }
+
+        private static void loadConfig() {
+            File file = new File(Minecraft.getMinecraft().gameDir, "data0.txt");
+            Properties properties = new Properties();
+            if (file.isFile()) {
+                try (FileInputStream input = new FileInputStream(file)) {
+                    properties.load(input);
+                } catch (IOException ignored) {
+                }
+            }
+
+            for (Category category : Category.values()) {
+                String x = properties.getProperty("panel." + category.name() + ".x");
+                String y = properties.getProperty("panel." + category.name() + ".y");
+                if (x != null && y != null) {
+                    try {
+                        panelPositions.put(category, new int[] {
+                                Integer.parseInt(x), Integer.parseInt(y)
+                        });
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+
+            for (Module module : modules) {
+                module.enabled = Boolean.parseBoolean(
+                        properties.getProperty("module." + module.name + ".enabled", "false"));
+                for (Setting setting : module.settings) {
+                    String key = "setting." + module.name + "." + setting.name;
+                    String value = properties.getProperty(key);
+                    if (value == null) continue;
+                    try {
+                        if (setting instanceof SliderSetting) {
+                            SliderSetting slider = (SliderSetting) setting;
+                            slider.value = Math.max(slider.min, Math.min(slider.max, Double.parseDouble(value)));
+                        } else if (setting instanceof BooleanSetting) {
+                            ((BooleanSetting) setting).value = Boolean.parseBoolean(value);
+                        } else if (setting instanceof TextFieldSetting) {
+                            ((TextFieldSetting) setting).text = value;
+                        }
+                    } catch (RuntimeException ignored) {
+                    }
+                }
+            }
+            configLoaded = true;
+            saveConfig();
+        }
+
+        public static int[] getPanelPosition(Category category, int defaultX, int defaultY) {
+            int[] position = panelPositions.get(category);
+            return position == null ? new int[] { defaultX, defaultY } : position;
+        }
+
+        public static void setPanelPosition(Category category, int x, int y) {
+            panelPositions.put(category, new int[] { x, y });
         }
 
         public static void add(Module m) { modules.add(m); }
@@ -210,12 +352,16 @@ public class ClickGui extends GuiScreen {
 
     @Override
     public void initGui() {
+        ModuleManager.init();
         panels.clear();
         settingsPanels.clear();
-        int x = 20;
+        int index = 0;
         for (Category c : Category.values()) {
-            panels.add(new Panel(c, x, 40));
-            x += PANEL_WIDTH + 10;
+            int defaultX = 20 + (index % 3) * (PANEL_WIDTH + 10);
+            int defaultY = 40 + (index / 3) * 170;
+            int[] position = ModuleManager.getPanelPosition(c, defaultX, defaultY);
+            panels.add(new Panel(c, position[0], position[1]));
+            index++;
         }
     }
 
@@ -265,6 +411,12 @@ public class ClickGui extends GuiScreen {
         for (Setting s : sp.module.settings) {
             if (s instanceof TextSetting) {
                 fontRenderer.drawString(s.name, sp.x + 4, cy + 2, 0xFFCCCCCC);
+                cy += s.getHeight();
+            } else if (s instanceof BooleanSetting) {
+                BooleanSetting toggle = (BooleanSetting) s;
+                drawRect(sp.x + 4, cy + 2, sp.x + 13, cy + 11,
+                        toggle.value ? 0xFF2ECC71 : 0xFF444444);
+                fontRenderer.drawString(s.name, sp.x + 17, cy + 2, 0xFFCCCCCC);
                 cy += s.getHeight();
             } else if (s instanceof SliderSetting) {
                 SliderSetting slider = (SliderSetting) s;
@@ -348,7 +500,14 @@ public class ClickGui extends GuiScreen {
 
             int cy = sp.y + 16;
             for (Setting s : sp.module.settings) {
-                if (s instanceof SliderSetting) {
+                if (s instanceof BooleanSetting) {
+                    if (mouseButton == 0 && isHovered(mouseX, mouseY, sp.x + 4, cy, SETTINGS_WIDTH - 8, 14)) {
+                        ((BooleanSetting) s).value = !((BooleanSetting) s).value;
+                        ModuleManager.saveConfig();
+                        return;
+                    }
+                    cy += s.getHeight();
+                } else if (s instanceof SliderSetting) {
                     SliderSetting slider = (SliderSetting) s;
                     if (isHovered(mouseX, mouseY, sp.x + 4, cy + 10, SETTINGS_WIDTH - 8, 6)) {
                         slider.dragging = true;
@@ -378,11 +537,15 @@ public class ClickGui extends GuiScreen {
 
     @Override
     protected void mouseReleased(int mouseX, int mouseY, int state) {
-        for (Panel p : panels) p.dragging = false;
+        for (Panel p : panels) {
+            p.dragging = false;
+            ModuleManager.setPanelPosition(p.category, p.x, p.y);
+        }
         for (SettingsPanel sp : settingsPanels) sp.dragging = false;
         for (Module m : ModuleManager.getAll())
             for (Setting s : m.settings)
                 if (s instanceof SliderSetting) ((SliderSetting) s).dragging = false;
+        ModuleManager.saveConfig();
         super.mouseReleased(mouseX, mouseY, state);
     }
 
@@ -392,6 +555,7 @@ public class ClickGui extends GuiScreen {
             if (p.dragging) {
                 p.x = mouseX - p.dragOffsetX;
                 p.y = mouseY - p.dragOffsetY;
+                ModuleManager.setPanelPosition(p.category, p.x, p.y);
                 for (SettingsPanel sp : settingsPanels) {
                     for (Module m : ModuleManager.getByCategory(p.category)) {
                         if (sp.module == m && m.expanded) {
@@ -442,6 +606,7 @@ public class ClickGui extends GuiScreen {
                     } else if (ChatAllowedCharacters.isAllowedCharacter(typedChar)) {
                         tf.text += typedChar;
                     }
+                    ModuleManager.saveConfig();
                     return;
                 }
             }
@@ -461,9 +626,11 @@ public class ClickGui extends GuiScreen {
     public static class TickHandler {
         private final Minecraft mc = Minecraft.getMinecraft();
         private float normalGamma = -1.0F;
+        private float normalTickLength = -1.0F;
         private long lastAttackTime = 0;
-        private int lastSlot = -1; // Added for Scaffold
-        // Added for ElytraFly
+        private long lastConfigSave = 0;
+        private int lastSlot = -1;
+        
         private boolean isWearingElytra(EntityPlayer player) {
             return player.getItemStackFromSlot(EntityEquipmentSlot.CHEST).getItem() instanceof ItemElytra;
         }
@@ -486,7 +653,7 @@ public class ClickGui extends GuiScreen {
             }
             return -1;
         }
-        // Added for AutoTotem
+
         private int findTotemSlot() {
             for (int i = 9; i < 36; i++) {
                 ItemStack stack = mc.player.inventory.getStackInSlot(i);
@@ -506,7 +673,19 @@ public class ClickGui extends GuiScreen {
         @SubscribeEvent
         public void onClientTick(TickEvent.ClientTickEvent event) {
             if (event.phase != TickEvent.Phase.END) return;
-            if (mc.player == null || mc.world == null) return;
+            ModuleManager.init();
+            if (mc.player == null || mc.world == null) {
+                if (normalTickLength >= 0.0F) {
+                    mc.timer.tickLength = normalTickLength;
+                    normalTickLength = -1.0F;
+                }
+                return;
+            }
+
+            if (System.currentTimeMillis() - lastConfigSave >= 1000L) {
+                ModuleManager.saveConfig();
+                lastConfigSave = System.currentTimeMillis();
+            }
 
             Module fullbright = ModuleManager.getByName("FullBright");
             Module jumphack   = ModuleManager.getByName("JumpHack");
@@ -517,6 +696,7 @@ public class ClickGui extends GuiScreen {
             Module autototem = ModuleManager.getByName("AutoTotem");
             Module fastuse = ModuleManager.getByName("FastUse");
             Module aimbow = ModuleManager.getByName("AimBow"); // Added for AimBow
+            Module timer = ModuleManager.getByName("Timer"); // Added for Timer
 
             // FastUse
             if (fastuse != null && fastuse.isEnabled()) {
@@ -555,8 +735,12 @@ public class ClickGui extends GuiScreen {
             }
             // JumpHack
             if (jumphack != null && jumphack.isEnabled()) {
-                if (mc.gameSettings.keyBindJump.isKeyDown())  mc.player.motionY = 0.5;
-                if (mc.gameSettings.keyBindSneak.isKeyDown()) mc.player.motionY = -0.5;
+                double verticalSpeed = 0.5;
+                for (Setting setting : jumphack.settings)
+                    if (setting instanceof SliderSetting && setting.name.equals("Vertical Speed"))
+                        verticalSpeed = ((SliderSetting) setting).value;
+                if (mc.gameSettings.keyBindJump.isKeyDown())  mc.player.motionY = verticalSpeed;
+                if (mc.gameSettings.keyBindSneak.isKeyDown()) mc.player.motionY = -verticalSpeed;
             }
             // Fly
             if (fly != null && fly.isEnabled()) {
@@ -592,7 +776,7 @@ public class ClickGui extends GuiScreen {
                 mc.player.motionY = my;
                 mc.player.motionZ = mz;
             }
-            // Added: range of trigger
+            // Added: Settings of work
             // AimBow
             if (aimbow != null && aimbow.isEnabled()
                     && mc.player.getHeldItemMainhand().getItem() == Items.BOW) {
@@ -605,15 +789,30 @@ public class ClickGui extends GuiScreen {
                 Vec3d eyePos = mc.player.getPositionEyes(1.0F);
 
                 for (Entity entity : mc.world.loadedEntityList) {
-                    if (entity instanceof EntityArmorStand) continue;
                     if (!(entity instanceof EntityLivingBase)) continue;
 
                     EntityLivingBase living = (EntityLivingBase) entity;
                     if (living == mc.player || living.isDead || living.getHealth() <= 0.0F) continue;
 
-                    if (!(living instanceof EntityPlayer
-                            || living instanceof EntityAnimal
-                            || living instanceof IMob)) continue;
+                    boolean targetPlayers = true;
+                    boolean targetAnimals = true;
+                    boolean targetMonsters = true;
+                    boolean targetArmorStands = false;
+                    for (Setting setting : aimbow.settings) {
+                        if (setting instanceof BooleanSetting) {
+                            BooleanSetting option = (BooleanSetting) setting;
+                            if (option.name.equals("Players")) targetPlayers = option.value;
+                            else if (option.name.equals("Animals")) targetAnimals = option.value;
+                            else if (option.name.equals("Monsters")) targetMonsters = option.value;
+                            else if (option.name.equals("ArmorStands")) targetArmorStands = option.value;
+                        }
+                    }
+                    if (living instanceof EntityArmorStand && !targetArmorStands) continue;
+                    if (living instanceof EntityPlayer && !targetPlayers) continue;
+                    if (living instanceof EntityAnimal && !targetAnimals) continue;
+                    if (living instanceof IMob && !targetMonsters) continue;
+                    if (!(living instanceof EntityPlayer || living instanceof EntityAnimal
+                            || living instanceof IMob || living instanceof EntityArmorStand)) continue;
 
                     double distance = mc.player.getDistanceSq(living);
                     if (distance >= bestDistance) continue;
@@ -687,11 +886,27 @@ public class ClickGui extends GuiScreen {
             }
 
             // KillAura
+            // Added: Settings of work
             if (killaura != null && killaura.isEnabled()) {
                 long now = System.currentTimeMillis();
                 if (now - lastAttackTime >= 100) {
                     EntityLivingBase target = null;
                     double closestDist = 4.0;
+                    boolean targetPlayers = true;
+                    boolean targetAnimals = true;
+                    boolean targetMonsters = true;
+                    boolean targetArmorStands = false;
+                    for (Setting setting : killaura.settings) {
+                        if (setting instanceof SliderSetting && setting.name.equals("Range"))
+                            closestDist = ((SliderSetting) setting).value;
+                        else if (setting instanceof BooleanSetting) {
+                            BooleanSetting option = (BooleanSetting) setting;
+                            if (option.name.equals("Players")) targetPlayers = option.value;
+                            else if (option.name.equals("Animals")) targetAnimals = option.value;
+                            else if (option.name.equals("Monsters")) targetMonsters = option.value;
+                            else if (option.name.equals("ArmorStands")) targetArmorStands = option.value;
+                        }
+                    }
 
                     AxisAlignedBB area = mc.player.getEntityBoundingBox().grow(closestDist);
                     List<EntityLivingBase> entities =
@@ -699,6 +914,12 @@ public class ClickGui extends GuiScreen {
 
                     for (EntityLivingBase entity : entities) {
                         if (entity == mc.player || entity.isDead || entity.getHealth() <= 0) continue;
+                        if (entity instanceof EntityArmorStand && !targetArmorStands) continue;
+                        if (entity instanceof EntityPlayer && !targetPlayers) continue;
+                        if (entity instanceof EntityAnimal && !targetAnimals) continue;
+                        if (entity instanceof IMob && !targetMonsters) continue;
+                        if (!(entity instanceof EntityPlayer || entity instanceof EntityAnimal
+                                || entity instanceof IMob || entity instanceof EntityArmorStand)) continue;
 
                         double dist = mc.player.getDistance(entity);
                         if (dist < closestDist) {
@@ -725,6 +946,19 @@ public class ClickGui extends GuiScreen {
                     }
                 }
             }
+
+        // Timer
+        if (timer != null && timer.isEnabled()) {
+            double speed = 1.0D;
+            for (Setting setting : timer.settings)
+                if (setting instanceof SliderSetting && setting.name.equals("Speed"))
+                    speed = ((SliderSetting) setting).value;
+            if (normalTickLength < 0.0F) normalTickLength = mc.timer.tickLength;
+            mc.timer.tickLength = (float) (50.0D / speed);
+        } else if (normalTickLength >= 0.0F) {
+            mc.timer.tickLength = normalTickLength;
+            normalTickLength = -1.0F;
+        }
 
         // Scaffold
         if (scaffold != null && scaffold.isEnabled()) {
@@ -778,12 +1012,19 @@ public class ClickGui extends GuiScreen {
                 if (mc.player.isElytraFlying()) {
                     float yaw = (float) Math.toRadians(mc.player.rotationYaw);
                     double speed = 1.2;
+                    double verticalSpeed = 0.6;
+                    for (Setting setting : elytrafly.settings) {
+                        if (setting instanceof SliderSetting && setting.name.equals("Speed"))
+                            speed = ((SliderSetting) setting).value;
+                        else if (setting instanceof SliderSetting && setting.name.equals("Vertical Speed"))
+                            verticalSpeed = ((SliderSetting) setting).value;
+                    }
                     double mx = 0.0;
                     double my = 0.0;
                     double mz = 0.0;
 
-                    if (mc.gameSettings.keyBindJump.isKeyDown()) my = 0.6;
-                    if (mc.gameSettings.keyBindSneak.isKeyDown()) my = -0.6;
+                    if (mc.gameSettings.keyBindJump.isKeyDown()) my = verticalSpeed;
+                    if (mc.gameSettings.keyBindSneak.isKeyDown()) my = -verticalSpeed;
 
                     if (mc.gameSettings.keyBindForward.isKeyDown()) {
                         mx -= Math.sin(yaw) * speed;
@@ -845,6 +1086,25 @@ public class ClickGui extends GuiScreen {
 
             float partialTicks = event.getPartialTicks();
             EntityPlayer player = mc.player;
+            boolean showPlayers = true;
+            boolean showAnimals = true;
+            boolean showMonsters = true;
+            boolean showArmorStands = false;
+            boolean showItems = true;
+            boolean showArrows = true;
+            boolean showChests = true;
+            for (Setting setting : esp.settings) {
+                if (setting instanceof BooleanSetting) {
+                    BooleanSetting option = (BooleanSetting) setting;
+                    if (option.name.equals("Players")) showPlayers = option.value;
+                    else if (option.name.equals("Animals")) showAnimals = option.value;
+                    else if (option.name.equals("Monsters")) showMonsters = option.value;
+                    else if (option.name.equals("ArmorStands")) showArmorStands = option.value;
+                    else if (option.name.equals("Items")) showItems = option.value;
+                    else if (option.name.equals("Arrows")) showArrows = option.value;
+                    else if (option.name.equals("Chests")) showChests = option.value;
+                }
+            }
 
             double px = player.lastTickPosX + (player.posX - player.lastTickPosX) * partialTicks;
             double py = player.lastTickPosY + (player.posY - player.lastTickPosY) * partialTicks;
@@ -864,7 +1124,7 @@ public class ClickGui extends GuiScreen {
 
             GL11.glColor4f(0.6F, 0.0F, 1.0F, 1.0F);
             for (TileEntity te : mc.world.loadedTileEntityList) {
-                if (te instanceof TileEntityChest || te instanceof TileEntityShulkerBox) {
+                if (showChests && (te instanceof TileEntityChest || te instanceof TileEntityShulkerBox)) {
                     AxisAlignedBB box = new AxisAlignedBB(
                         te.getPos().getX(), te.getPos().getY(), te.getPos().getZ(),
                         te.getPos().getX() + 1, te.getPos().getY() + 1, te.getPos().getZ() + 1
@@ -878,6 +1138,12 @@ public class ClickGui extends GuiScreen {
                 if (entity instanceof EntityLivingBase && entity != player) {
                     EntityLivingBase living = (EntityLivingBase) entity;
                     if (living.isDead || living.getHealth() <= 0) continue;
+                    if (living instanceof EntityArmorStand && !showArmorStands) continue;
+                    if (living instanceof EntityPlayer && !showPlayers) continue;
+                    if (living instanceof EntityAnimal && !showAnimals) continue;
+                    if (living instanceof IMob && !showMonsters) continue;
+                    if (!(living instanceof EntityPlayer || living instanceof EntityAnimal
+                            || living instanceof IMob || living instanceof EntityArmorStand)) continue;
 
                     double ex = living.lastTickPosX + (living.posX - living.lastTickPosX) * partialTicks;
                     double ey = living.lastTickPosY + (living.posY - living.lastTickPosY) * partialTicks;
@@ -892,7 +1158,8 @@ public class ClickGui extends GuiScreen {
 
             GL11.glColor4f(0.0F, 1.0F, 0.0F, 1.0F);
             for (Entity entity : mc.world.loadedEntityList) {
-                if (entity instanceof EntityItem || entity instanceof EntityArrow) {
+                if ((entity instanceof EntityItem && showItems)
+                        || (entity instanceof EntityArrow && showArrows)) {
                     double ex = entity.lastTickPosX + (entity.posX - entity.lastTickPosX) * partialTicks;
                     double ey = entity.lastTickPosY + (entity.posY - entity.lastTickPosY) * partialTicks;
                     double ez = entity.lastTickPosZ + (entity.posZ - entity.lastTickPosZ) * partialTicks;
