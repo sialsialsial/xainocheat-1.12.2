@@ -639,6 +639,16 @@ public class ClickGui extends GuiScreen {
         private long lastAttackTime = 0;
         private long lastConfigSave = 0;
         private int lastSlot = -1;
+        private void printTimerFields() {
+            for (java.lang.reflect.Field field : mc.timer.getClass().getDeclaredFields()) {
+                System.out.println(
+                    "[XainoCheat] Timer field: "
+                    + field.getName()
+                    + " / "
+                    + field.getType().getName()
+                );
+            }
+        }
         private boolean isWearingElytra(EntityPlayer player) {
             return player.getItemStackFromSlot(EntityEquipmentSlot.CHEST).getItem() instanceof ItemElytra;
         }
