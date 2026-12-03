@@ -15,6 +15,9 @@ import net.minecraft.init.Items;
 import net.minecraft.item.ItemElytra;
 import net.minecraft.util.ChatAllowedCharacters;
 
+import net.minecraftforge.fml.relauncher.ReflectionHelper;
+import net.minecraft.util.Timer;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.GlStateManager;
@@ -635,8 +638,7 @@ public class ClickGui extends GuiScreen {
         private float normalTickLength = -1.0F;
         private long lastAttackTime = 0;
         private long lastConfigSave = 0;
-        private int lastSlot = -1; // Added for Scaffold
-        // Added for ElytraFly
+        private int lastSlot = -1;
         private boolean isWearingElytra(EntityPlayer player) {
             return player.getItemStackFromSlot(EntityEquipmentSlot.CHEST).getItem() instanceof ItemElytra;
         }
@@ -659,7 +661,6 @@ public class ClickGui extends GuiScreen {
             }
             return -1;
         }
-        // Added for AutoTotem
         private int findTotemSlot() {
             for (int i = 9; i < 36; i++) {
                 ItemStack stack = mc.player.inventory.getStackInSlot(i);
@@ -675,6 +676,24 @@ public class ClickGui extends GuiScreen {
             }
             return -1;
         }
+        // Added for Timer
+        private float getTimerTickLength(Minecraft mc) {
+            Timer timer = ReflectionHelper.getPrivateValue(
+                Minecraft.class, mc, "timer", "field_71428_T"
+            );
+            return ReflectionHelper.getPrivateValue(
+                Timer.class, timer, "tickLength", "field_74281_c"
+            );
+        }
+        // Also Added for Timer
+        private void setTimerTickLength(Minecraft mc, float value) {
+            Timer timer = ReflectionHelper.getPrivateValue(
+                Minecraft.class, mc, "timer", "field_71428_T"
+            );
+            ReflectionHelper.setPrivateValue(
+                Timer.class, timer, value, "tickLength", "field_74281_c"
+            );
+        }
 
         @SubscribeEvent
         public void onClientTick(TickEvent.ClientTickEvent event) {
@@ -682,7 +701,7 @@ public class ClickGui extends GuiScreen {
             ModuleManager.init();
             if (mc.player == null || mc.world == null) {
                 if (normalTickLength >= 0.0F) {
-                    mc.timer.tickLength = normalTickLength;
+                    setTimerTickLength(mc, normalTickLength);
                     normalTickLength = -1.0F;
                 }
                 return;
@@ -702,7 +721,7 @@ public class ClickGui extends GuiScreen {
             Module autototem = ModuleManager.getByName("AutoTotem");
             Module fastuse = ModuleManager.getByName("FastUse");
             Module aimbow = ModuleManager.getByName("AimBow"); // Added for AimBow
-            Module timer = ModuleManager.getByName("Timer");
+            Module timer = ModuleManager.getByName("Timer"); // Added for Timer
 
             // FastUse
             if (fastuse != null && fastuse.isEnabled()) {
@@ -953,14 +972,16 @@ public class ClickGui extends GuiScreen {
                 }
             }
 
-        // Timer
+        // Added: Timer
         if (timer != null && timer.isEnabled()) {
             double speed = 1.0D;
             for (Setting setting : timer.settings)
                 if (setting instanceof SliderSetting && setting.name.equals("Speed"))
                     speed = ((SliderSetting) setting).value;
-            if (normalTickLength < 0.0F) normalTickLength = mc.timer.tickLength;
-            mc.timer.tickLength = (float) (50.0D / speed);
+            if (normalTickLength < 0.0F) {
+                normalTickLength = getTimerTickLength(mc);
+            }
+            setTimerTickLength(mc, (float) (50.0D / speed));
         } else if (normalTickLength >= 0.0F) {
             setTimerTickLength(mc, normalTickLength);
             normalTickLength = -1.0F;
