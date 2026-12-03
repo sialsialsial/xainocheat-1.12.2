@@ -36,8 +36,6 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
-import net.minecraftforge.fml.relauncher.ReflectionHelper;
-import net.minecraft.util.Timer;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.input.Keyboard;
 
@@ -631,19 +629,6 @@ public class ClickGui extends GuiScreen {
     }
 
     public static class TickHandler {
-        private static float getTimerTickLength(Minecraft minecraft) {
-            Timer gameTimer = ReflectionHelper.getPrivateValue(
-                    Minecraft.class, minecraft, "timer", "field_71428_T");
-            return ReflectionHelper.getPrivateValue(
-                    Timer.class, gameTimer, "tickLength", "field_74281_c");
-        }
-
-        private static void setTimerTickLength(Minecraft minecraft, float value) {
-            Timer gameTimer = ReflectionHelper.getPrivateValue(
-                    Minecraft.class, minecraft, "timer", "field_71428_T");
-            ReflectionHelper.setPrivateValue(
-                    Timer.class, gameTimer, value, "tickLength", "field_74281_c");
-        }
 
         private final Minecraft mc = Minecraft.getMinecraft();
         private float normalGamma = -1.0F;
@@ -697,7 +682,7 @@ public class ClickGui extends GuiScreen {
             ModuleManager.init();
             if (mc.player == null || mc.world == null) {
                 if (normalTickLength >= 0.0F) {
-                    setTimerTickLength(mc, normalTickLength);
+                    mc.timer.tickLength = normalTickLength;
                     normalTickLength = -1.0F;
                 }
                 return;
@@ -974,8 +959,8 @@ public class ClickGui extends GuiScreen {
             for (Setting setting : timer.settings)
                 if (setting instanceof SliderSetting && setting.name.equals("Speed"))
                     speed = ((SliderSetting) setting).value;
-            if (normalTickLength < 0.0F) normalTickLength = getTimerTickLength(mc);
-            setTimerTickLength(mc, (float) (50.0D / speed));
+            if (normalTickLength < 0.0F) normalTickLength = mc.timer.tickLength;
+            mc.timer.tickLength = (float) (50.0D / speed);
         } else if (normalTickLength >= 0.0F) {
             setTimerTickLength(mc, normalTickLength);
             normalTickLength = -1.0F;
