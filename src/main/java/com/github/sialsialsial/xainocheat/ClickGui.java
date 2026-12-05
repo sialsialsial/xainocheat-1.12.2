@@ -15,9 +15,6 @@ import net.minecraft.init.Items;
 import net.minecraft.item.ItemElytra;
 import net.minecraft.util.ChatAllowedCharacters;
 
-import net.minecraftforge.fml.relauncher.ReflectionHelper;
-import net.minecraft.util.Timer;
-
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.GlStateManager;
@@ -34,6 +31,7 @@ import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.tileentity.TileEntityShulkerBox;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.network.play.client.CPacketEntityAction;
+import net.minecraft.network.play.client.CPacketPlayer;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
@@ -138,7 +136,7 @@ public class ClickGui extends GuiScreen {
         MOVEMENT("Movement"),
         RENDER("Render"),
         WORLD("World"),
-        NETWORK("Network"); // Added: new category (panel), specialy for scaffold
+        NETWORK("Network"); // Added: new category (panel), specialy for blink
 
         public final String title;
         Category(String title) { this.title = title; }
@@ -476,8 +474,6 @@ public class ClickGui extends GuiScreen {
                 if (isHovered(mouseX, mouseY, p.x, y, PANEL_WIDTH, ROW_HEIGHT)) {
                     if (mouseButton == 0) m.toggle();
                     else if (mouseButton == 1) {
-                        //settingsPanels.clear();
-                        //for (Module other : ModuleManager.getAll()) other.expanded = false;
                         if (!m.expanded) {
                             m.expanded = true;
                             settingsPanels.add(new SettingsPanel(m,
@@ -631,13 +627,10 @@ public class ClickGui extends GuiScreen {
 
         private final Minecraft mc = Minecraft.getMinecraft();
         private float normalGamma = -1.0F;
-        private float normalTickLength = -1.0F;
         private long lastAttackTime = 0;
         private long lastConfigSave = 0;
         private int lastSlot = -1;
-        private boolean isWearingElytra(EntityPlayer player) {
-            return player.getItemStackFromSlot(EntityEquipmentSlot.CHEST).getItem() instanceof ItemElytra;
-        }
+
         public static void register() {
             MinecraftForge.EVENT_BUS.register(new TickHandler());
         }
@@ -678,10 +671,6 @@ public class ClickGui extends GuiScreen {
             if (event.phase != TickEvent.Phase.END) return;
             ModuleManager.init();
             if (mc.player == null || mc.world == null) {
-                //if (normalTickLength >= 0.0F) {
-                    //setTimerTickLength(mc, normalTickLength);
-                    //normalTickLength = -1.0F;
-                //}
                 return;
             }
 
@@ -698,7 +687,7 @@ public class ClickGui extends GuiScreen {
             Module elytrafly = ModuleManager.getByName("ElytraFly");
             Module autototem = ModuleManager.getByName("AutoTotem");
             Module fastuse = ModuleManager.getByName("FastUse");
-            Module aimbow = ModuleManager.getByName("AimBow"); // Added for AimBow
+            Module aimbow = ModuleManager.getByName("AimBow");
 
             // FastUse
             if (fastuse != null && fastuse.isEnabled()) {
@@ -778,7 +767,8 @@ public class ClickGui extends GuiScreen {
                 mc.player.motionY = my;
                 mc.player.motionZ = mz;
             }
-            // Added: Settings of work
+
+            // Added: slient
             // AimBow
             if (aimbow != null && aimbow.isEnabled()
                     && mc.player.getHeldItemMainhand().getItem() == Items.BOW) {
@@ -882,13 +872,17 @@ public class ClickGui extends GuiScreen {
                     double dz = targetZ - startZ;
                     float yaw = (float) (Math.atan2(dz, dx) * 180.0D / Math.PI) - 90.0F;
                     float pitch = (float) (-pitchRadians * 180.0D / Math.PI);
-                    mc.player.rotationYaw = yaw;
-                    mc.player.rotationPitch = pitch;
+
+                    mc.player.connection.sendPacket(
+                        new CPacketPlayer.Rotation(
+                            yaw, pitch, mc.player.onGround
+                        )
+                    );
                 }
             }
 
+            // Added: slient
             // KillAura
-            // Added: Settings of work
             if (killaura != null && killaura.isEnabled()) {
                 long now = System.currentTimeMillis();
                 if (now - lastAttackTime >= 100) {
@@ -939,8 +933,12 @@ public class ClickGui extends GuiScreen {
                         float yaw = (float) (Math.atan2(dz, dx) * 180.0 / Math.PI) - 90.0F;
                         float pitch = (float) (-(Math.atan2(dy, dist) * 180.0 / Math.PI));
 
-                        mc.player.rotationYaw = yaw;
-                        mc.player.rotationPitch = pitch;
+                        mc.player.connection.sendPacket(
+                            new CPacketPlayer.Rotation(
+                                yaw, pitch, mc.player.onGround
+                            )
+                        );
+
                         mc.playerController.attackEntity(mc.player, target);
                         mc.player.swingArm(EnumHand.MAIN_HAND);
 
