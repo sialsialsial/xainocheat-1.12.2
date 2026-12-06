@@ -9,6 +9,8 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.MovementInput;
+import net.minecraft.util.MovementInputFromOptions;
 import net.minecraft.inventory.ClickType;
 import net.minecraft.inventory.EntityEquipmentSlot;
 import net.minecraft.init.Items;
@@ -623,6 +625,90 @@ public class ClickGui extends GuiScreen {
         return false;
     }
 
+    // Silent Rotation
+    public static class RotationSmoother {
+        public static float serverYaw = 0f;
+        public static float serverPitch = 0f;
+        public static float turnSpeed = 40f;
+        public static boolean active = false;
+
+        public static void update(Minecraft mc) {
+            if (mc.player == null) return;
+            if (!active) {
+                serverYaw = mc.player.rotationYaw;
+                serverPitch = mc.player.rotationPitch;
+            }
+            active = false;
+        }
+
+        public static void setTargetRotation(float targetYaw, float targetPitch, Minecraft mc) {
+            if (mc.player == null) return;
+            active = true;
+
+            float deltaYaw = MathHelper.wrapDegrees(targetYaw - serverYaw);
+            float deltaPitch = MathHelper.wrapDegrees(targetPitch - serverPitch);
+
+            float stepYaw = MathHelper.clamp(deltaYaw, -turnSpeed, turnSpeed);
+            float stepPitch = MathHelper.clamp(deltaPitch, -turnSpeed, turnSpeed);
+
+            serverYaw = MathHelper.wrapDegrees(serverYaw + stepYaw);
+            serverPitch = MathHelper.clamp(serverPitch + stepPitch, -90f, 90f);
+
+            serverYaw = Math.round(serverYaw / 0.15f) * 0.15f;
+            serverPitch = Math.round(serverPitch / 0.15f) * 0.15f;
+
+            mc.player.connection.sendPacket(
+                new CPacketPlayer.Rotation(
+                    serverYaw, serverPitch, mc.player.onGround
+                )
+            );
+        }
+    }
+
+    // Silent Movement
+    public static class SilentMovementInput extends MovementInput {
+        private final MovementInputFromOptions original;
+        private float serverYaw = 0f;
+        private boolean active = false;
+
+        public SilentMovementInput(MovementInputFromOptions original) {
+            this.original = original;
+        }
+
+        public void setServerYaw(float yaw) {
+            this.serverYaw = yaw;
+            this.active = true;
+        }
+
+        public void reset() {
+            this.active = false;
+        }
+
+        @Override
+        public void updatePlayerMoveState() {
+            original.updatePlayerMoveState();
+            this.moveForward = original.moveForward;
+            this.moveStrafe = original.moveStrafe;
+            this.jump = original.jump;
+            this.sneak = original.sneak;
+
+            if (!active) return;
+            Minecraft mc = Minecraft.getMinecraft();
+            if (mc.player == null) return;
+
+            float deltaYaw = mc.player.rotationYaw - serverYaw;
+            double radians = Math.toRadians(deltaYaw);
+            float cos = (float) Math.cos(radians);
+            float sin = (float) Math.sin(radians);
+
+            float newForward = this.moveForward * cos - this.moveStrafe * sin;
+            float newStrafe = this.moveForward * sin + this.moveStrafe * cos;
+
+            this.moveForward = Math.round(newForward);
+            this.moveStrafe = Math.round(newStrafe);
+        }
+    }
+
     public static class TickHandler {
 
         private final Minecraft mc = Minecraft.getMinecraft();
@@ -630,9 +716,20 @@ public class ClickGui extends GuiScreen {
         private long lastAttackTime = 0;
         private long lastConfigSave = 0;
         private int lastSlot = -1;
+        private SilentMovementInput silentInput;
 
         public static void register() {
             MinecraftForge.EVENT_BUS.register(new TickHandler());
+        }
+
+        private void ensureSilentInput() {
+            if (mc.player == null) return;
+            if (!(mc.player.movementInput instanceof SilentMovementInput)) {
+                if (mc.player.movementInput instanceof MovementInputFromOptions) {
+                    silentInput = new SilentMovementInput((MovementInputFromOptions) mc.player.movementInput);
+                    mc.player.movementInput = silentInput;
+                }
+            }
         }
 
         private int findBlockSlot() {
@@ -673,6 +770,9 @@ public class ClickGui extends GuiScreen {
             if (mc.player == null || mc.world == null) {
                 return;
             }
+
+            ensureSilentInput();
+            RotationSmoother.update(mc);
 
             if (System.currentTimeMillis() - lastConfigSave >= 1000L) {
                 ModuleManager.saveConfig();
@@ -768,7 +868,7 @@ public class ClickGui extends GuiScreen {
                 mc.player.motionZ = mz;
             }
 
-            // Added: slient
+            // Added: slient & smooth
             // AimBow
             if (aimbow != null && aimbow.isEnabled()
                     && mc.player.getHeldItemMainhand().getItem() == Items.BOW) {
@@ -873,15 +973,14 @@ public class ClickGui extends GuiScreen {
                     float yaw = (float) (Math.atan2(dz, dx) * 180.0D / Math.PI) - 90.0F;
                     float pitch = (float) (-pitchRadians * 180.0D / Math.PI);
 
-                    mc.player.connection.sendPacket(
-                        new CPacketPlayer.Rotation(
-                            yaw, pitch, mc.player.onGround
-                        )
-                    );
+                    RotationSmoother.setTargetRotation(yaw, pitch, mc);
+                    if (silentInput != null) {
+                        silentInput.setServerYaw(RotationSmoother.serverYaw);
+                    }
                 }
             }
 
-            // Added: slient
+            // Added: slient & smooth
             // KillAura
             if (killaura != null && killaura.isEnabled()) {
                 long now = System.currentTimeMillis();
@@ -933,11 +1032,10 @@ public class ClickGui extends GuiScreen {
                         float yaw = (float) (Math.atan2(dz, dx) * 180.0 / Math.PI) - 90.0F;
                         float pitch = (float) (-(Math.atan2(dy, dist) * 180.0 / Math.PI));
 
-                        mc.player.connection.sendPacket(
-                            new CPacketPlayer.Rotation(
-                                yaw, pitch, mc.player.onGround
-                            )
-                        );
+                        RotationSmoother.setTargetRotation(yaw, pitch, mc);
+                        if (silentInput != null) {
+                            silentInput.setServerYaw(RotationSmoother.serverYaw);
+                        }
 
                         mc.playerController.attackEntity(mc.player, target);
                         mc.player.swingArm(EnumHand.MAIN_HAND);
