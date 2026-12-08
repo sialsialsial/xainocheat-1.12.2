@@ -51,9 +51,11 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.UUID;
 
 public class ClickGui extends GuiScreen {
 
@@ -163,7 +165,15 @@ public class ClickGui extends GuiScreen {
             killaura.settings.add(new BooleanSetting("Animals", true));
             killaura.settings.add(new BooleanSetting("Monsters", true));
             killaura.settings.add(new BooleanSetting("ArmorStands", false));
+            killaura.settings.add(new BooleanSetting("ThroughWalls", false));
             add(killaura);
+
+            Module antibot = new Module("AntiBot", Category.COMBAT);
+            antibot.settings.add(new BooleanSetting("NotInTabList", true));
+            antibot.settings.add(new BooleanSetting("Age", true));
+            antibot.settings.add(new SliderSetting("MinAge", 20.0, 0.0, 120.0));
+            antibot.settings.add(new BooleanSetting("InvalidGround", true));
+            add(antibot);
 
             Module aimbow = new Module("AimBow", Category.COMBAT);
             aimbow.settings.add(new SliderSetting("Range", 16.0, 1.0, 48.0));
@@ -677,6 +687,9 @@ public class ClickGui extends GuiScreen {
         private static java.lang.reflect.Field rightClickDelayField = null;
         private static java.lang.reflect.Method rightClickMouseMethod = null;
 
+        // Added for AntiBot
+        private static final Map<UUID, Long> botSpawnTime = new HashMap<>();
+
         public static void register() {
             MinecraftForge.EVENT_BUS.register(new TickHandler());
         }
@@ -720,6 +733,91 @@ public class ClickGui extends GuiScreen {
             }
         }
 
+        // Added: AntiBot
+        // AntiBot
+        private boolean isBot(EntityLivingBase entity) {
+            Module antibot = ModuleManager.getByName("AntiBot");
+            if (antibot == null || !antibot.isEnabled()) return false;
+            if (!(entity instanceof EntityPlayer)) return false;
+
+            EntityPlayer p = (EntityPlayer) entity;
+            if (p == mc.player) return false;
+
+            boolean checkNotInTab = true;
+            boolean checkAge = true;
+            boolean checkInvalidGround = true;
+            double minAge = 20.0;
+            for (Setting s : antibot.settings) {
+                if (s instanceof BooleanSetting) {
+                    if (s.name.equals("NotInTabList")) checkNotInTab = ((BooleanSetting) s).value;
+                    else if (s.name.equals("Age")) checkAge = ((BooleanSetting) s).value;
+                    else if (s.name.equals("InvalidGround")) checkInvalidGround = ((BooleanSetting) s).value;
+                } else if (s instanceof SliderSetting && s.name.equals("MinAge")) {
+                    minAge = ((SliderSetting) s).value;
+                }
+            }
+
+            // NotInTabList
+            if (checkNotInTab) {
+                try {
+                    if (mc.getConnection().getPlayerInfo(p.getUniqueID()) == null) {
+                        return true;
+                    }
+                } catch (Exception ignored) {}
+            }
+
+            // Age
+            if (checkAge) {
+                Long spawn = botSpawnTime.get(p.getUniqueID());
+                if (spawn == null) {
+                    botSpawnTime.put(p.getUniqueID(), System.currentTimeMillis());
+                } else {
+                    if (System.currentTimeMillis() - spawn < minAge * 50L) {
+                        return true;
+                    }
+                }
+            }
+
+            // InvalidGround
+            if (checkInvalidGround && p.onGround) {
+                BlockPos below = new BlockPos(p.posX, p.posY - 0.1, p.posZ);
+                if (mc.world.isAirBlock(below)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private void updateBotSpawnTimes() {
+            for (Entity e : mc.world.loadedEntityList) {
+                if (e instanceof EntityPlayer && e != mc.player) {
+                    if (!botSpawnTime.containsKey(e.getUniqueID())) {
+                        botSpawnTime.put(e.getUniqueID(), System.currentTimeMillis());
+                    }
+                }
+            }
+        }
+
+        // Line of Sight
+        private boolean canSee(EntityLivingBase target) {
+            Module killaura = ModuleManager.getByName("KillAura");
+            if (killaura != null) {
+                for (Setting s : killaura.settings)
+                    if (s instanceof BooleanSetting && s.name.equals("ThroughWalls"))
+                        if (((BooleanSetting) s).value) return true;
+            }
+
+            Vec3d eyePos = mc.player.getPositionEyes(1.0F);
+            Vec3d targetPos = new Vec3d(
+                    target.posX,
+                    target.posY + target.getHeight() * 0.5,
+                    target.posZ
+            );
+            RayTraceResult hit = mc.world.rayTraceBlocks(eyePos, targetPos, false, true, false);
+            return hit == null || hit.typeOfHit != RayTraceResult.Type.BLOCK;
+        }
+
         private int findBlockSlot() {
             for (int i = 0; i < 9; i++) {
                 ItemStack stack = mc.player.inventory.getStackInSlot(i);
@@ -758,6 +856,8 @@ public class ClickGui extends GuiScreen {
             if (mc.player == null || mc.world == null) {
                 return;
             }
+
+            updateBotSpawnTimes();
 
             if (System.currentTimeMillis() - lastConfigSave >= 1000L) {
                 ModuleManager.saveConfig();
@@ -871,6 +971,7 @@ public class ClickGui extends GuiScreen {
 
                     EntityLivingBase living = (EntityLivingBase) entity;
                     if (living == mc.player || living.isDead || living.getHealth() <= 0.0F) continue;
+                    if (isBot(living)) continue;
 
                     boolean targetPlayers = true;
                     boolean targetAnimals = true;
@@ -964,6 +1065,7 @@ public class ClickGui extends GuiScreen {
                 }
             }
 
+            // Added: KillAura больше не бьет через стены
             // KillAura
             if (killaura != null && killaura.isEnabled()) {
                 long now = System.currentTimeMillis();
@@ -992,6 +1094,7 @@ public class ClickGui extends GuiScreen {
 
                     for (EntityLivingBase entity : entities) {
                         if (entity == mc.player || entity.isDead || entity.getHealth() <= 0) continue;
+                        if (isBot(entity)) continue;
                         if (entity instanceof EntityArmorStand && !targetArmorStands) continue;
                         if (entity instanceof EntityPlayer && !targetPlayers) continue;
                         if (entity instanceof EntityAnimal && !targetAnimals) continue;
@@ -1006,7 +1109,7 @@ public class ClickGui extends GuiScreen {
                         }
                     }
 
-                    if (target != null) {
+                    if (target != null && canSee(target)) {
                         double dx = target.posX - mc.player.posX;
                         double dz = target.posZ - mc.player.posZ;
                         double dy = (target.posY + target.getEyeHeight()) - (mc.player.posY + mc.player.getEyeHeight());
@@ -1075,7 +1178,6 @@ public class ClickGui extends GuiScreen {
                                 }
                                 if (banned) continue;
                                 ItemFood food = (ItemFood) stack.getItem();
-                                // В 1.12.2 ItemFood не даёт saturation напрямую, используем эвристику по healAmount
                                 double sat = food.getHealAmount(stack);
                                 if (sat > bestSaturation) {
                                     bestSaturation = sat;
@@ -1113,7 +1215,6 @@ public class ClickGui extends GuiScreen {
                     mc.world.addEntityToWorld(-(int)(Math.random() * 10000), freecamBody);
                 }
 
-                // NoClip каждый тик (как в Kami/LiquidBounce)
                 boolean noclip = true;
                 for (Setting s : freecam.settings)
                     if (s instanceof BooleanSetting && s.name.equals("NoClip"))
@@ -1470,7 +1571,6 @@ public class ClickGui extends GuiScreen {
                     double startY = player.lastTickPosY + (player.posY - player.lastTickPosY) * partialTicks + player.getEyeHeight() - 0.1;
                     double startZ = player.lastTickPosZ + (player.posZ - player.lastTickPosZ) * partialTicks;
 
-                    // Симуляция
                     List<Vec3d> path = new ArrayList<>();
                     double tx = startX, ty = startY, tz = startZ;
                     double vx = motionX, vy = motionY, vz = motionZ;
@@ -1491,6 +1591,7 @@ public class ClickGui extends GuiScreen {
                         vz *= drag;
 
                         RayTraceResult blockHit = mc.world.rayTraceBlocks(
+
                                 new Vec3d(tx - vx, ty - vy, tz - vz),
                                 new Vec3d(tx, ty, tz),
                                 false, true, false
@@ -1500,8 +1601,7 @@ public class ClickGui extends GuiScreen {
                             hitPos = new Vec3d(tx, ty, tz);
                             break;
                         }
-
-                        // Проверка на сущность (как в Wurst)
+                        
                         AxisAlignedBB checkBox = new AxisAlignedBB(tx - hitSize, ty - hitSize, tz - hitSize,
                                 tx + hitSize, ty + hitSize, tz + hitSize);
                         List<Entity> entities = mc.world.getEntitiesWithinAABBExcludingEntity(mc.player, checkBox);
@@ -1517,7 +1617,6 @@ public class ClickGui extends GuiScreen {
 
                     if (hitPos == null) hitPos = new Vec3d(tx, ty, tz);
 
-                    // Рендер линии через Tessellator
                     Tessellator tess = Tessellator.getInstance();
                     BufferBuilder buf = tess.getBuffer();
 
@@ -1538,17 +1637,14 @@ public class ClickGui extends GuiScreen {
                     }
                     tess.draw();
 
-                    // Куб в точке попадания (как в Wurst)
                     double boxX = hitPos.x - 0.5;
                     double boxY = hitPos.y - 0.5;
                     double boxZ = hitPos.z - 0.5;
 
-                    // Solid box
                     buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
                     drawSolidBox(buf, boxX, boxY, boxZ, r, g, b, 0.25f);
                     tess.draw();
 
-                    // Outlined box
                     buf.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
                     drawOutlinedBox(buf, boxX, boxY, boxZ, r, g, b, 0.75f);
                     tess.draw();
@@ -1572,32 +1668,31 @@ public class ClickGui extends GuiScreen {
         }
 
         private void drawSolidBox(BufferBuilder buf, double x, double y, double z, float r, float g, float b, float a) {
-            // Нижняя грань
             buf.pos(x, y, z).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y, z).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y, z + 1).color(r, g, b, a).endVertex();
             buf.pos(x, y, z + 1).color(r, g, b, a).endVertex();
-            // Верхняя грань
+
             buf.pos(x, y + 1, z).color(r, g, b, a).endVertex();
             buf.pos(x, y + 1, z + 1).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y + 1, z + 1).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y + 1, z).color(r, g, b, a).endVertex();
-            // Север
+
             buf.pos(x, y, z).color(r, g, b, a).endVertex();
             buf.pos(x, y + 1, z).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y + 1, z).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y, z).color(r, g, b, a).endVertex();
-            // Юг
+
             buf.pos(x, y, z + 1).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y, z + 1).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y + 1, z + 1).color(r, g, b, a).endVertex();
             buf.pos(x, y + 1, z + 1).color(r, g, b, a).endVertex();
-            // Запад
+
             buf.pos(x, y, z).color(r, g, b, a).endVertex();
             buf.pos(x, y, z + 1).color(r, g, b, a).endVertex();
             buf.pos(x, y + 1, z + 1).color(r, g, b, a).endVertex();
             buf.pos(x, y + 1, z).color(r, g, b, a).endVertex();
-            // Восток
+
             buf.pos(x + 1, y, z).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y + 1, z).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y + 1, z + 1).color(r, g, b, a).endVertex();
