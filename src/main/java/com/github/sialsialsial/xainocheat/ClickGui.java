@@ -13,6 +13,8 @@ import net.minecraft.inventory.ClickType;
 import net.minecraft.inventory.EntityEquipmentSlot;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemElytra;
+import net.minecraft.item.ItemFood;
+import net.minecraft.item.ItemFishingRod;
 import net.minecraft.util.ChatAllowedCharacters;
 
 import net.minecraft.client.Minecraft;
@@ -24,14 +26,12 @@ import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.client.entity.EntityOtherPlayerMP;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.MoverType;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.item.EntityArmorStand;
 import net.minecraft.entity.passive.EntityAnimal;
 import net.minecraft.entity.monster.IMob;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.projectile.EntityArrow;
-import net.minecraft.item.ItemFood;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.tileentity.TileEntityShulkerBox;
@@ -1063,6 +1063,7 @@ public class ClickGui extends GuiScreen {
                                 || mc.gameSettings.keyBindLeft.isKeyDown()
                                 || mc.gameSettings.keyBindRight.isKeyDown())) {
                             int foodSlot = -1;
+                            double bestSaturation = -1;
                             for (int i = 0; i < 9; i++) {
                                 ItemStack stack = mc.player.inventory.getStackInSlot(i);
                                 if (stack.isEmpty()) continue;
@@ -1072,7 +1073,14 @@ public class ClickGui extends GuiScreen {
                                 for (String b : blacklist.split(",")) {
                                     if (name.contains(b.trim())) { banned = true; break; }
                                 }
-                                if (!banned) { foodSlot = i; break; }
+                                if (banned) continue;
+                                ItemFood food = (ItemFood) stack.getItem();
+                                // В 1.12.2 ItemFood не даёт saturation напрямую, используем эвристику по healAmount
+                                double sat = food.getHealAmount(stack);
+                                if (sat > bestSaturation) {
+                                    bestSaturation = sat;
+                                    foodSlot = i;
+                                }
                             }
                             if (foodSlot != -1) {
                                 mc.player.inventory.currentItem = foodSlot;
@@ -1103,12 +1111,17 @@ public class ClickGui extends GuiScreen {
                     freecamBody.chasingPosY = freecamBody.posY;
                     freecamBody.chasingPosZ = freecamBody.posZ;
                     mc.world.addEntityToWorld(-(int)(Math.random() * 10000), freecamBody);
+                }
 
-                    boolean noclip = true;
-                    for (Setting s : freecam.settings)
-                        if (s instanceof BooleanSetting && s.name.equals("NoClip"))
-                            noclip = ((BooleanSetting) s).value;
-                    mc.player.noClip = noclip;
+                // NoClip каждый тик (как в Kami/LiquidBounce)
+                boolean noclip = true;
+                for (Setting s : freecam.settings)
+                    if (s instanceof BooleanSetting && s.name.equals("NoClip"))
+                        noclip = ((BooleanSetting) s).value;
+                if (noclip) {
+                    mc.player.noClip = true;
+                    mc.player.onGround = false;
+                    mc.player.fallDistance = 0;
                 }
 
                 double speed = 0.8;
@@ -1129,11 +1142,9 @@ public class ClickGui extends GuiScreen {
                 if (mc.gameSettings.keyBindLeft.isKeyDown()) { mx += Math.cos(yaw) * speed; mz += Math.sin(yaw) * speed; }
                 if (mc.gameSettings.keyBindRight.isKeyDown()) { mx -= Math.cos(yaw) * speed; mz -= Math.sin(yaw) * speed; }
 
-                mc.player.motionX = 0;
-                mc.player.motionY = 0;
-                mc.player.motionZ = 0;
-                mc.player.move(MoverType.SELF, mx, my, mz);
-                mc.player.fallDistance = 0;
+                mc.player.motionX = mx;
+                mc.player.motionY = my;
+                mc.player.motionZ = mz;
             } else if (freecamWasActive) {
                 freecamWasActive = false;
 
@@ -1415,6 +1426,7 @@ public class ClickGui extends GuiScreen {
                 float initialVelocity = 0f;
                 float gravity = 0.03f;
                 float drag = 0.99f;
+                float hitSize = 0.5f;
 
                 if (held.getItem() == Items.BOW && showBow && mc.player.isHandActive()) {
                     shouldShow = true;
@@ -1438,7 +1450,7 @@ public class ClickGui extends GuiScreen {
                     shouldShow = true;
                     initialVelocity = 0.5f;
                     gravity = 0.05f;
-                } else if (held.getItem() == Items.FISHING_ROD && showFishing) {
+                } else if (held.getItem() instanceof ItemFishingRod && showFishing) {
                     shouldShow = true;
                     initialVelocity = 1.2f;
                     gravity = 0.04f;
@@ -1458,6 +1470,54 @@ public class ClickGui extends GuiScreen {
                     double startY = player.lastTickPosY + (player.posY - player.lastTickPosY) * partialTicks + player.getEyeHeight() - 0.1;
                     double startZ = player.lastTickPosZ + (player.posZ - player.lastTickPosZ) * partialTicks;
 
+                    // Симуляция
+                    List<Vec3d> path = new ArrayList<>();
+                    double tx = startX, ty = startY, tz = startZ;
+                    double vx = motionX, vy = motionY, vz = motionZ;
+                    boolean hitBlock = false;
+                    boolean hitEntity = false;
+                    Vec3d hitPos = null;
+
+                    for (int tick = 0; tick < maxPoints; tick++) {
+                        for (int sub = 0; sub < 5; sub++) {
+                            path.add(new Vec3d(tx, ty, tz));
+                            tx += vx / 5.0;
+                            ty += vy / 5.0;
+                            tz += vz / 5.0;
+                        }
+
+                        vx *= drag;
+                        vy = vy * drag - gravity;
+                        vz *= drag;
+
+                        RayTraceResult blockHit = mc.world.rayTraceBlocks(
+                                new Vec3d(tx - vx, ty - vy, tz - vz),
+                                new Vec3d(tx, ty, tz),
+                                false, true, false
+                        );
+                        if (blockHit != null && blockHit.typeOfHit == RayTraceResult.Type.BLOCK) {
+                            hitBlock = true;
+                            hitPos = new Vec3d(tx, ty, tz);
+                            break;
+                        }
+
+                        // Проверка на сущность (как в Wurst)
+                        AxisAlignedBB checkBox = new AxisAlignedBB(tx - hitSize, ty - hitSize, tz - hitSize,
+                                tx + hitSize, ty + hitSize, tz + hitSize);
+                        List<Entity> entities = mc.world.getEntitiesWithinAABBExcludingEntity(mc.player, checkBox);
+                        for (Entity e : entities) {
+                            if (e instanceof EntityLivingBase && !((EntityLivingBase) e).isDead) {
+                                hitEntity = true;
+                                hitPos = new Vec3d(tx, ty, tz);
+                                break;
+                            }
+                        }
+                        if (hitEntity) break;
+                    }
+
+                    if (hitPos == null) hitPos = new Vec3d(tx, ty, tz);
+
+                    // Рендер линии через Tessellator
                     Tessellator tess = Tessellator.getInstance();
                     BufferBuilder buf = tess.getBuffer();
 
@@ -1468,38 +1528,29 @@ public class ClickGui extends GuiScreen {
                     GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
                     GL11.glLineWidth((float) lineWidth);
 
+                    float r = hitEntity ? 1.0f : (hitBlock ? 0.0f : 1.0f);
+                    float g = hitEntity ? 0.0f : (hitBlock ? 1.0f : 1.0f);
+                    float b = 0.0f;
+
                     buf.begin(GL11.GL_LINE_STRIP, DefaultVertexFormats.POSITION_COLOR);
-
-                    double tx = startX;
-                    double ty = startY;
-                    double tz = startZ;
-                    double vx = motionX;
-                    double vy = motionY;
-                    double vz = motionZ;
-
-                    for (int tick = 0; tick < maxPoints; tick++) {
-                        for (int sub = 0; sub < 5; sub++) {
-                            buf.pos(tx, ty, tz).color(1.0f, 1.0f, 0.0f, 1.0f).endVertex();
-                            tx += vx / 5.0;
-                            ty += vy / 5.0;
-                            tz += vz / 5.0;
-                        }
-
-                        vx *= drag;
-                        vy = vy * drag - gravity;
-                        vz *= drag;
-
-                        RayTraceResult hit = mc.world.rayTraceBlocks(
-                                new Vec3d(tx - vx, ty - vy, tz - vz),
-                                new Vec3d(tx, ty, tz),
-                                false, true, false
-                        );
-                        if (hit != null && hit.typeOfHit == RayTraceResult.Type.BLOCK) {
-                            buf.pos(tx, ty, tz).color(1.0f, 1.0f, 0.0f, 1.0f).endVertex();
-                            break;
-                        }
+                    for (Vec3d point : path) {
+                        buf.pos(point.x, point.y, point.z).color(r, g, b, 0.75f).endVertex();
                     }
+                    tess.draw();
 
+                    // Куб в точке попадания (как в Wurst)
+                    double boxX = hitPos.x - 0.5;
+                    double boxY = hitPos.y - 0.5;
+                    double boxZ = hitPos.z - 0.5;
+
+                    // Solid box
+                    buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+                    drawSolidBox(buf, boxX, boxY, boxZ, r, g, b, 0.25f);
+                    tess.draw();
+
+                    // Outlined box
+                    buf.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
+                    drawOutlinedBox(buf, boxX, boxY, boxZ, r, g, b, 0.75f);
                     tess.draw();
 
                     GL11.glLineWidth(2.0F);
@@ -1519,6 +1570,59 @@ public class ClickGui extends GuiScreen {
             GlStateManager.enableTexture2D();
             GlStateManager.popMatrix();
         }
+
+        private void drawSolidBox(BufferBuilder buf, double x, double y, double z, float r, float g, float b, float a) {
+            // Нижняя грань
+            buf.pos(x, y, z).color(r, g, b, a).endVertex();
+            buf.pos(x + 1, y, z).color(r, g, b, a).endVertex();
+            buf.pos(x + 1, y, z + 1).color(r, g, b, a).endVertex();
+            buf.pos(x, y, z + 1).color(r, g, b, a).endVertex();
+            // Верхняя грань
+            buf.pos(x, y + 1, z).color(r, g, b, a).endVertex();
+            buf.pos(x, y + 1, z + 1).color(r, g, b, a).endVertex();
+            buf.pos(x + 1, y + 1, z + 1).color(r, g, b, a).endVertex();
+            buf.pos(x + 1, y + 1, z).color(r, g, b, a).endVertex();
+            // Север
+            buf.pos(x, y, z).color(r, g, b, a).endVertex();
+            buf.pos(x, y + 1, z).color(r, g, b, a).endVertex();
+            buf.pos(x + 1, y + 1, z).color(r, g, b, a).endVertex();
+            buf.pos(x + 1, y, z).color(r, g, b, a).endVertex();
+            // Юг
+            buf.pos(x, y, z + 1).color(r, g, b, a).endVertex();
+            buf.pos(x + 1, y, z + 1).color(r, g, b, a).endVertex();
+            buf.pos(x + 1, y + 1, z + 1).color(r, g, b, a).endVertex();
+            buf.pos(x, y + 1, z + 1).color(r, g, b, a).endVertex();
+            // Запад
+            buf.pos(x, y, z).color(r, g, b, a).endVertex();
+            buf.pos(x, y, z + 1).color(r, g, b, a).endVertex();
+            buf.pos(x, y + 1, z + 1).color(r, g, b, a).endVertex();
+            buf.pos(x, y + 1, z).color(r, g, b, a).endVertex();
+            // Восток
+            buf.pos(x + 1, y, z).color(r, g, b, a).endVertex();
+            buf.pos(x + 1, y + 1, z).color(r, g, b, a).endVertex();
+            buf.pos(x + 1, y + 1, z + 1).color(r, g, b, a).endVertex();
+            buf.pos(x + 1, y, z + 1).color(r, g, b, a).endVertex();
+        }
+
+        private void drawOutlinedBox(BufferBuilder buf, double x, double y, double z, float r, float g, float b, float a) {
+            // 12 edges
+            // bottom
+            buf.pos(x, y, z).color(r, g, b, a).endVertex(); buf.pos(x + 1, y, z).color(r, g, b, a).endVertex();
+            buf.pos(x + 1, y, z).color(r, g, b, a).endVertex(); buf.pos(x + 1, y, z + 1).color(r, g, b, a).endVertex();
+            buf.pos(x + 1, y, z + 1).color(r, g, b, a).endVertex(); buf.pos(x, y, z + 1).color(r, g, b, a).endVertex();
+            buf.pos(x, y, z + 1).color(r, g, b, a).endVertex(); buf.pos(x, y, z).color(r, g, b, a).endVertex();
+            // top
+            buf.pos(x, y + 1, z).color(r, g, b, a).endVertex(); buf.pos(x + 1, y + 1, z).color(r, g, b, a).endVertex();
+            buf.pos(x + 1, y + 1, z).color(r, g, b, a).endVertex(); buf.pos(x + 1, y + 1, z + 1).color(r, g, b, a).endVertex();
+            buf.pos(x + 1, y + 1, z + 1).color(r, g, b, a).endVertex(); buf.pos(x, y + 1, z + 1).color(r, g, b, a).endVertex();
+            buf.pos(x, y + 1, z + 1).color(r, g, b, a).endVertex(); buf.pos(x, y + 1, z).color(r, g, b, a).endVertex();
+            // verticals
+            buf.pos(x, y, z).color(r, g, b, a).endVertex(); buf.pos(x, y + 1, z).color(r, g, b, a).endVertex();
+            buf.pos(x + 1, y, z).color(r, g, b, a).endVertex(); buf.pos(x + 1, y + 1, z).color(r, g, b, a).endVertex();
+            buf.pos(x + 1, y, z + 1).color(r, g, b, a).endVertex(); buf.pos(x + 1, y + 1, z + 1).color(r, g, b, a).endVertex();
+            buf.pos(x, y, z + 1).color(r, g, b, a).endVertex(); buf.pos(x, y + 1, z + 1).color(r, g, b, a).endVertex();
+        }
+
         private void drawEspBox(AxisAlignedBB box) {
             GL11.glBegin(GL11.GL_LINES);
 
