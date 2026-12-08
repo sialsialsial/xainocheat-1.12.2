@@ -667,8 +667,25 @@ public class ClickGui extends GuiScreen {
         private boolean freecamWasActive = false;
         private double freecamMotionX, freecamMotionY, freecamMotionZ;
 
+        // Added for AutoEat (reflection)
+        private static java.lang.reflect.Field keyPressedField = null;
+
         public static void register() {
             MinecraftForge.EVENT_BUS.register(new TickHandler());
+        }
+
+        private void setKeyPressed(net.minecraft.client.settings.KeyBinding key, boolean pressed) {
+            try {
+                if (keyPressedField == null) {
+                    keyPressedField = net.minecraftforge.fml.relauncher.ReflectionHelper.findField(
+                            net.minecraft.client.settings.KeyBinding.class,
+                            "pressed", "field_74513_e");
+                    keyPressedField.setAccessible(true);
+                }
+                keyPressedField.set(key, pressed);
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
         }
 
         private int findBlockSlot() {
@@ -998,7 +1015,7 @@ public class ClickGui extends GuiScreen {
 
                 if (autoEating) {
                     if (now >= autoEatStopTime) {
-                        mc.gameSettings.keyBindUseItem.pressed = false;
+                        setKeyPressed(mc.gameSettings.keyBindUseItem, false);
                         autoEating = false;
                     }
                 } else if (now - lastAutoEatCheck >= checkInterval) {
@@ -1023,7 +1040,7 @@ public class ClickGui extends GuiScreen {
                             }
                             if (foodSlot != -1) {
                                 mc.player.inventory.currentItem = foodSlot;
-                                mc.gameSettings.keyBindUseItem.pressed = true;
+                                setKeyPressed(mc.gameSettings.keyBindUseItem, true);
                                 autoEating = true;
                                 autoEatStopTime = now + (long) delay;
                             }
