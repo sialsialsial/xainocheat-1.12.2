@@ -18,9 +18,13 @@ import net.minecraft.util.ChatAllowedCharacters;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.BufferBuilder;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.client.entity.EntityOtherPlayerMP;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.MoverType;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.item.EntityArmorStand;
 import net.minecraft.entity.passive.EntityAnimal;
@@ -207,6 +211,7 @@ public class ClickGui extends GuiScreen {
             trajectory.settings.add(new BooleanSetting("Snowball", true));
             trajectory.settings.add(new BooleanSetting("Egg", true));
             trajectory.settings.add(new BooleanSetting("Potion", true));
+            trajectory.settings.add(new BooleanSetting("Fishing", true));
             trajectory.settings.add(new SliderSetting("LineWidth", 2.0, 1.0, 5.0));
             trajectory.settings.add(new SliderSetting("MaxPoints", 200.0, 50.0, 500.0));
             add(trajectory);
@@ -669,6 +674,8 @@ public class ClickGui extends GuiScreen {
 
         // Added for AutoEat (reflection)
         private static java.lang.reflect.Field keyPressedField = null;
+        private static java.lang.reflect.Field rightClickDelayField = null;
+        private static java.lang.reflect.Method rightClickMouseMethod = null;
 
         public static void register() {
             MinecraftForge.EVENT_BUS.register(new TickHandler());
@@ -683,6 +690,31 @@ public class ClickGui extends GuiScreen {
                     keyPressedField.setAccessible(true);
                 }
                 keyPressedField.set(key, pressed);
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        }
+
+        private int getRightClickDelay() {
+            try {
+                if (rightClickDelayField == null) {
+                    rightClickDelayField = net.minecraftforge.fml.relauncher.ReflectionHelper.findField(
+                            Minecraft.class, "rightClickDelayTimer", "field_71429_BC");
+                    rightClickDelayField.setAccessible(true);
+                }
+                return (int) rightClickDelayField.get(mc);
+            } catch (Exception e) {
+                return 4;
+            }
+        }
+
+        private void callRightClickMouse() {
+            try {
+                if (rightClickMouseMethod == null) {
+                    rightClickMouseMethod = Minecraft.class.getDeclaredMethod("rightClickMouse");
+                    rightClickMouseMethod.setAccessible(true);
+                }
+                rightClickMouseMethod.invoke(mc);
             } catch (Exception e) {
                 e.printStackTrace();
             }
@@ -1014,18 +1046,22 @@ public class ClickGui extends GuiScreen {
                 }
 
                 if (autoEating) {
-                    if (now >= autoEatStopTime) {
+                    if (!mc.player.isHandActive()) {
+                        setKeyPressed(mc.gameSettings.keyBindUseItem, false);
+                        autoEating = false;
+                    } else if (now >= autoEatStopTime) {
                         setKeyPressed(mc.gameSettings.keyBindUseItem, false);
                         autoEating = false;
                     }
                 } else if (now - lastAutoEatCheck >= checkInterval) {
                     lastAutoEatCheck = now;
-                    if (mc.player.getFoodStats().getFoodLevel() <= threshold) {
-                        if (!eatWhileWalking && (mc.gameSettings.keyBindForward.isKeyDown()
+                    if (mc.player.getFoodStats().getFoodLevel() <= threshold
+                            && !mc.player.isHandActive()
+                            && getRightClickDelay() == 0) {
+                        if (eatWhileWalking || !(mc.gameSettings.keyBindForward.isKeyDown()
                                 || mc.gameSettings.keyBindBack.isKeyDown()
                                 || mc.gameSettings.keyBindLeft.isKeyDown()
                                 || mc.gameSettings.keyBindRight.isKeyDown())) {
-                        } else {
                             int foodSlot = -1;
                             for (int i = 0; i < 9; i++) {
                                 ItemStack stack = mc.player.inventory.getStackInSlot(i);
@@ -1041,6 +1077,7 @@ public class ClickGui extends GuiScreen {
                             if (foodSlot != -1) {
                                 mc.player.inventory.currentItem = foodSlot;
                                 setKeyPressed(mc.gameSettings.keyBindUseItem, true);
+                                callRightClickMouse();
                                 autoEating = true;
                                 autoEatStopTime = now + (long) delay;
                             }
@@ -1092,9 +1129,11 @@ public class ClickGui extends GuiScreen {
                 if (mc.gameSettings.keyBindLeft.isKeyDown()) { mx += Math.cos(yaw) * speed; mz += Math.sin(yaw) * speed; }
                 if (mc.gameSettings.keyBindRight.isKeyDown()) { mx -= Math.cos(yaw) * speed; mz -= Math.sin(yaw) * speed; }
 
-                mc.player.motionX = mx;
-                mc.player.motionY = my;
-                mc.player.motionZ = mz;
+                // Используем move() для NoClip
+                mc.player.motionX = 0;
+                mc.player.motionY = 0;
+                mc.player.motionZ = 0;
+                mc.player.move(MoverType.SELF, mx, my, mz);
                 mc.player.fallDistance = 0;
             } else if (freecamWasActive) {
                 freecamWasActive = false;
@@ -1355,7 +1394,7 @@ public class ClickGui extends GuiScreen {
 
             // Trajectory
             if (trajectory != null && trajectory.isEnabled()) {
-                boolean showBow = true, showPearl = true, showSnowball = true, showEgg = true, showPotion = true;
+                boolean showBow = true, showPearl = true, showSnowball = true, showEgg = true, showPotion = true, showFishing = true;
                 double lineWidth = 2.0;
                 double maxPoints = 200.0;
                 for (Setting s : trajectory.settings) {
@@ -1365,6 +1404,7 @@ public class ClickGui extends GuiScreen {
                         else if (s.name.equals("Snowball")) showSnowball = ((BooleanSetting) s).value;
                         else if (s.name.equals("Egg")) showEgg = ((BooleanSetting) s).value;
                         else if (s.name.equals("Potion")) showPotion = ((BooleanSetting) s).value;
+                        else if (s.name.equals("Fishing")) showFishing = ((BooleanSetting) s).value;
                     } else if (s instanceof SliderSetting) {
                         if (s.name.equals("LineWidth")) lineWidth = ((SliderSetting) s).value;
                         else if (s.name.equals("MaxPoints")) maxPoints = ((SliderSetting) s).value;
@@ -1399,6 +1439,11 @@ public class ClickGui extends GuiScreen {
                     shouldShow = true;
                     initialVelocity = 0.5f;
                     gravity = 0.05f;
+                } else if (held.getItem() == Items.FISHING_ROD && showFishing) {
+                    shouldShow = true;
+                    initialVelocity = 1.2f;
+                    gravity = 0.04f;
+                    drag = 0.92f;
                 }
 
                 if (shouldShow) {
@@ -1410,13 +1455,21 @@ public class ClickGui extends GuiScreen {
                     motionY *= initialVelocity;
                     motionZ *= initialVelocity;
 
-                    double startX = player.posX;
-                    double startY = player.posY + player.getEyeHeight() - 0.1;
-                    double startZ = player.posZ;
+                    double startX = player.lastTickPosX + (player.posX - player.lastTickPosX) * partialTicks;
+                    double startY = player.lastTickPosY + (player.posY - player.lastTickPosY) * partialTicks + player.getEyeHeight() - 0.1;
+                    double startZ = player.lastTickPosZ + (player.posZ - player.lastTickPosZ) * partialTicks;
 
+                    Tessellator tess = Tessellator.getInstance();
+                    BufferBuilder buf = tess.getBuffer();
+
+                    GlStateManager.disableDepth();
+                    GlStateManager.depthMask(false);
+                    GlStateManager.disableTexture2D();
+                    GlStateManager.enableBlend();
+                    GlStateManager.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
                     GL11.glLineWidth((float) lineWidth);
-                    GL11.glColor4f(1.0F, 1.0F, 0.0F, 1.0F);
-                    GL11.glBegin(GL11.GL_LINE_STRIP);
+
+                    buf.begin(GL11.GL_LINE_STRIP, DefaultVertexFormats.POSITION_COLOR);
 
                     double tx = startX;
                     double ty = startY;
@@ -1425,12 +1478,13 @@ public class ClickGui extends GuiScreen {
                     double vy = motionY;
                     double vz = motionZ;
 
-                    for (int i = 0; i < maxPoints; i++) {
-                        GL11.glVertex3d(tx, ty, tz);
-
-                        tx += vx;
-                        ty += vy;
-                        tz += vz;
+                    for (int tick = 0; tick < maxPoints; tick++) {
+                        for (int sub = 0; sub < 5; sub++) {
+                            buf.pos(tx, ty, tz).color(1.0f, 1.0f, 0.0f, 1.0f).endVertex();
+                            tx += vx / 5.0;
+                            ty += vy / 5.0;
+                            tz += vz / 5.0;
+                        }
 
                         vx *= drag;
                         vy = vy * drag - gravity;
@@ -1442,13 +1496,18 @@ public class ClickGui extends GuiScreen {
                                 false, true, false
                         );
                         if (hit != null && hit.typeOfHit == RayTraceResult.Type.BLOCK) {
-                            GL11.glVertex3d(tx, ty, tz);
+                            buf.pos(tx, ty, tz).color(1.0f, 1.0f, 0.0f, 1.0f).endVertex();
                             break;
                         }
                     }
 
-                    GL11.glEnd();
+                    tess.draw();
+
                     GL11.glLineWidth(2.0F);
+                    GlStateManager.disableBlend();
+                    GlStateManager.enableTexture2D();
+                    GlStateManager.depthMask(true);
+                    GlStateManager.enableDepth();
                 }
             }
 
