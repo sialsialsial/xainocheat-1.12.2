@@ -998,7 +998,7 @@ public class ClickGui extends GuiScreen {
 
                 if (autoEating) {
                     if (now >= autoEatStopTime) {
-                        mc.gameSettings.keyBindUseItem.setPressed(false);
+                        mc.gameSettings.keyBindUseItem.pressed = false;
                         autoEating = false;
                     }
                 } else if (now - lastAutoEatCheck >= checkInterval) {
@@ -1023,7 +1023,7 @@ public class ClickGui extends GuiScreen {
                             }
                             if (foodSlot != -1) {
                                 mc.player.inventory.currentItem = foodSlot;
-                                mc.gameSettings.keyBindUseItem.setPressed(true);
+                                mc.gameSettings.keyBindUseItem.pressed = true;
                                 autoEating = true;
                                 autoEatStopTime = now + (long) delay;
                             }
@@ -1042,9 +1042,12 @@ public class ClickGui extends GuiScreen {
                     freecamMotionZ = mc.player.motionZ;
 
                     freecamBody = new EntityOtherPlayerMP(mc.world, mc.player.getGameProfile());
-                    freecamBody.clonePlayer(mc.player, true);
-                    freecamBody.rotationYawHead = mc.player.rotationYawHead;
                     freecamBody.copyLocationAndAnglesFrom(mc.player);
+                    freecamBody.rotationYawHead = mc.player.rotationYawHead;
+                    freecamBody.renderYawOffset = mc.player.renderYawOffset;
+                    freecamBody.chasingPosX = freecamBody.posX;
+                    freecamBody.chasingPosY = freecamBody.posY;
+                    freecamBody.chasingPosZ = freecamBody.posZ;
                     mc.world.addEntityToWorld(-(int)(Math.random() * 10000), freecamBody);
 
                     boolean noclip = true;
@@ -1084,7 +1087,7 @@ public class ClickGui extends GuiScreen {
                             freecamBody.posX, freecamBody.posY, freecamBody.posZ,
                             mc.player.rotationYaw, mc.player.rotationPitch
                     );
-                    mc.world.removeEntityFromWorld(freecamBody.entityId);
+                    mc.world.removeEntityFromWorld(freecamBody.getEntityId());
                     freecamBody = null;
                 }
 
