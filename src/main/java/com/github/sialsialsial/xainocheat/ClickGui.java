@@ -733,7 +733,6 @@ public class ClickGui extends GuiScreen {
             }
         }
 
-        // Added: AntiBot
         // AntiBot
         private boolean isBot(EntityLivingBase entity) {
             Module antibot = ModuleManager.getByName("AntiBot");
@@ -1065,7 +1064,6 @@ public class ClickGui extends GuiScreen {
                 }
             }
 
-            // Added: KillAura больше не бьет через стены
             // KillAura
             if (killaura != null && killaura.isEnabled()) {
                 long now = System.currentTimeMillis();
@@ -1591,7 +1589,6 @@ public class ClickGui extends GuiScreen {
                         vz *= drag;
 
                         RayTraceResult blockHit = mc.world.rayTraceBlocks(
-
                                 new Vec3d(tx - vx, ty - vy, tz - vz),
                                 new Vec3d(tx, ty, tz),
                                 false, true, false
@@ -1601,7 +1598,7 @@ public class ClickGui extends GuiScreen {
                             hitPos = new Vec3d(tx, ty, tz);
                             break;
                         }
-                        
+
                         AxisAlignedBB checkBox = new AxisAlignedBB(tx - hitSize, ty - hitSize, tz - hitSize,
                                 tx + hitSize, ty + hitSize, tz + hitSize);
                         List<Entity> entities = mc.world.getEntitiesWithinAABBExcludingEntity(mc.player, checkBox);
@@ -1672,27 +1669,22 @@ public class ClickGui extends GuiScreen {
             buf.pos(x + 1, y, z).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y, z + 1).color(r, g, b, a).endVertex();
             buf.pos(x, y, z + 1).color(r, g, b, a).endVertex();
-
             buf.pos(x, y + 1, z).color(r, g, b, a).endVertex();
             buf.pos(x, y + 1, z + 1).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y + 1, z + 1).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y + 1, z).color(r, g, b, a).endVertex();
-
             buf.pos(x, y, z).color(r, g, b, a).endVertex();
             buf.pos(x, y + 1, z).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y + 1, z).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y, z).color(r, g, b, a).endVertex();
-
             buf.pos(x, y, z + 1).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y, z + 1).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y + 1, z + 1).color(r, g, b, a).endVertex();
             buf.pos(x, y + 1, z + 1).color(r, g, b, a).endVertex();
-
             buf.pos(x, y, z).color(r, g, b, a).endVertex();
             buf.pos(x, y, z + 1).color(r, g, b, a).endVertex();
             buf.pos(x, y + 1, z + 1).color(r, g, b, a).endVertex();
             buf.pos(x, y + 1, z).color(r, g, b, a).endVertex();
-
             buf.pos(x + 1, y, z).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y + 1, z).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y + 1, z + 1).color(r, g, b, a).endVertex();
@@ -1700,18 +1692,14 @@ public class ClickGui extends GuiScreen {
         }
 
         private void drawOutlinedBox(BufferBuilder buf, double x, double y, double z, float r, float g, float b, float a) {
-            // 12 edges
-            // bottom
             buf.pos(x, y, z).color(r, g, b, a).endVertex(); buf.pos(x + 1, y, z).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y, z).color(r, g, b, a).endVertex(); buf.pos(x + 1, y, z + 1).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y, z + 1).color(r, g, b, a).endVertex(); buf.pos(x, y, z + 1).color(r, g, b, a).endVertex();
             buf.pos(x, y, z + 1).color(r, g, b, a).endVertex(); buf.pos(x, y, z).color(r, g, b, a).endVertex();
-            // top
             buf.pos(x, y + 1, z).color(r, g, b, a).endVertex(); buf.pos(x + 1, y + 1, z).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y + 1, z).color(r, g, b, a).endVertex(); buf.pos(x + 1, y + 1, z + 1).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y + 1, z + 1).color(r, g, b, a).endVertex(); buf.pos(x, y + 1, z + 1).color(r, g, b, a).endVertex();
             buf.pos(x, y + 1, z + 1).color(r, g, b, a).endVertex(); buf.pos(x, y + 1, z).color(r, g, b, a).endVertex();
-            // verticals
             buf.pos(x, y, z).color(r, g, b, a).endVertex(); buf.pos(x, y + 1, z).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y, z).color(r, g, b, a).endVertex(); buf.pos(x + 1, y + 1, z).color(r, g, b, a).endVertex();
             buf.pos(x + 1, y, z + 1).color(r, g, b, a).endVertex(); buf.pos(x + 1, y + 1, z + 1).color(r, g, b, a).endVertex();
