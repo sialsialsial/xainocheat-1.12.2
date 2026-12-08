@@ -810,7 +810,7 @@ public class ClickGui extends GuiScreen {
             Vec3d eyePos = mc.player.getPositionEyes(1.0F);
             Vec3d targetPos = new Vec3d(
                     target.posX,
-                    target.posY + target.getHeight() * 0.5,
+                    target.posY + target.height * 0.5,
                     target.posZ
             );
             RayTraceResult hit = mc.world.rayTraceBlocks(eyePos, targetPos, false, true, false);
