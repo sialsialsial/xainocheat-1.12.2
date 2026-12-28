@@ -1268,7 +1268,7 @@ public class ClickGui extends GuiScreen {
                     freecamBody.chasingPosY = freecamBody.posY;
                     freecamBody.chasingPosZ = freecamBody.posZ;
                     mc.world.addEntityToWorld(-9999, freecamBody);
-                    mc.renderViewEntity = freecamBody;
+                    mc.setRenderViewEntity(freecamBody);
                 }
 
                 // Fix: sync mouse rotation to freecam body
@@ -1316,7 +1316,7 @@ public class ClickGui extends GuiScreen {
             } else if (freecamWasActive) {
                 freecamWasActive = false;
 
-                mc.renderViewEntity = mc.player;
+                mc.setRenderViewEntity(mc.player);
 
                 if (freecamBody != null) {
                     mc.world.removeEntityFromWorld(freecamBody.getEntityId());
