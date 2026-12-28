@@ -57,9 +57,9 @@ mixin {
 }
 
 jar {
-    // упаковка Mixin в итоговый jar
+    // Исправлено: runtimeClasspath вместо compile
     from {
-        configurations.compile
+        configurations.runtimeClasspath
             .filter { it.name.contains("mixin") }
             .collect { it.isDirectory() ? it : zipTree(it) }
     } {
