@@ -38,6 +38,7 @@ import net.minecraft.tileentity.TileEntityShulkerBox;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.network.play.client.CPacketEntityAction;
 import net.minecraft.network.play.client.CPacketPlayer;
+import net.minecraftforge.client.event.RenderHandEvent;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
@@ -872,6 +873,15 @@ public class ClickGui extends GuiScreen {
             }
         }
 
+        // Fix: hide hand in freecam
+        @SubscribeEvent
+        public void onRenderHand(RenderHandEvent event) {
+            Module freecam = ModuleManager.getByName("Freecam");
+            if (freecam != null && freecam.isEnabled()) {
+                event.setCanceled(true);
+            }
+        }
+
         @SubscribeEvent
         public void onClientTick(TickEvent.ClientTickEvent event) {
             if (event.phase != TickEvent.Phase.END) return;
@@ -1242,7 +1252,6 @@ public class ClickGui extends GuiScreen {
             }
 
             // Freecam
-            // Исправлено перемещение камеры игрока
             if (freecam != null && freecam.isEnabled()) {
                 if (!freecamWasActive) {
                     freecamWasActive = true;
@@ -1259,8 +1268,15 @@ public class ClickGui extends GuiScreen {
                     freecamBody.chasingPosY = freecamBody.posY;
                     freecamBody.chasingPosZ = freecamBody.posZ;
                     mc.world.addEntityToWorld(-9999, freecamBody);
-                    mc.setRenderViewEntity(freecamBody);
+                    mc.renderViewEntity = freecamBody;
                 }
+
+                // Fix: sync mouse rotation to freecam body
+                freecamBody.rotationYaw = mc.player.rotationYaw;
+                freecamBody.rotationPitch = mc.player.rotationPitch;
+                freecamBody.prevRotationYaw = mc.player.prevRotationYaw;
+                freecamBody.prevRotationPitch = mc.player.prevRotationPitch;
+                freecamBody.rotationYawHead = mc.player.rotationYawHead;
 
                 boolean noclip = true;
                 for (Setting s : freecam.settings)
@@ -1300,7 +1316,7 @@ public class ClickGui extends GuiScreen {
             } else if (freecamWasActive) {
                 freecamWasActive = false;
 
-                mc.setRenderViewEntity(mc.player);
+                mc.renderViewEntity = mc.player;
 
                 if (freecamBody != null) {
                     mc.world.removeEntityFromWorld(freecamBody.getEntityId());
@@ -1316,7 +1332,6 @@ public class ClickGui extends GuiScreen {
             }
 
         // Scaffold
-        // Maded some cool changes
         if (scaffold != null && scaffold.isEnabled()) {
             BlockPos under = new BlockPos(
                 MathHelper.floor(mc.player.posX),
@@ -1417,7 +1432,6 @@ public class ClickGui extends GuiScreen {
             }
         }
         // AutoTotem
-        // Maded some cool changes
         if (autototem != null && autototem.isEnabled()) {
             if (mc.player.openContainer == mc.player.inventoryContainer) {
                 ItemStack offhand = mc.player.getHeldItemOffhand();
@@ -1461,11 +1475,14 @@ public class ClickGui extends GuiScreen {
             if (mc.player == null || mc.world == null) return;
 
             float partialTicks = event.getPartialTicks();
-            EntityPlayer player = mc.player;
 
-            double px = player.lastTickPosX + (player.posX - player.lastTickPosX) * partialTicks;
-            double py = player.lastTickPosY + (player.posY - player.lastTickPosY) * partialTicks;
-            double pz = player.lastTickPosZ + (player.posZ - player.lastTickPosZ) * partialTicks;
+            // Fix: use render view entity for offset so ESP aligns with freecam
+            Entity viewEntity = mc.getRenderViewEntity();
+            if (viewEntity == null) viewEntity = mc.player;
+
+            double px = viewEntity.lastTickPosX + (viewEntity.posX - viewEntity.lastTickPosX) * partialTicks;
+            double py = viewEntity.lastTickPosY + (viewEntity.posY - viewEntity.lastTickPosY) * partialTicks;
+            double pz = viewEntity.lastTickPosZ + (viewEntity.posZ - viewEntity.lastTickPosZ) * partialTicks;
 
             // saving OpenGL status
             GlStateManager.pushMatrix();
@@ -1514,7 +1531,7 @@ public class ClickGui extends GuiScreen {
 
                 GL11.glColor4f(1.0F, 0.0F, 0.0F, 1.0F);
                 for (Entity entity : mc.world.loadedEntityList) {
-                    if (entity instanceof EntityLivingBase && entity != player) {
+                    if (entity instanceof EntityLivingBase && entity != mc.player) {
                         EntityLivingBase living = (EntityLivingBase) entity;
                         if (living.isDead || living.getHealth() <= 0) continue;
                         if (living instanceof EntityArmorStand && !showArmorStands) continue;
@@ -1636,9 +1653,9 @@ public class ClickGui extends GuiScreen {
                     motionY *= initialVelocity;
                     motionZ *= initialVelocity;
 
-                    double startX = player.lastTickPosX + (player.posX - player.lastTickPosX) * partialTicks;
-                    double startY = player.lastTickPosY + (player.posY - player.lastTickPosY) * partialTicks + player.getEyeHeight() - 0.1;
-                    double startZ = player.lastTickPosZ + (player.posZ - player.lastTickPosZ) * partialTicks;
+                    double startX = mc.player.lastTickPosX + (mc.player.posX - mc.player.lastTickPosX) * partialTicks;
+                    double startY = mc.player.lastTickPosY + (mc.player.posY - mc.player.lastTickPosY) * partialTicks + mc.player.getEyeHeight() - 0.1;
+                    double startZ = mc.player.lastTickPosZ + (mc.player.posZ - mc.player.lastTickPosZ) * partialTicks;
 
                     List<Vec3d> path = new ArrayList<>();
                     double tx = startX, ty = startY, tz = startZ;
