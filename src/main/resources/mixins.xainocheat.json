@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.github.sialsialsial.xainocheat.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "refmap": "xainocheat.refmap.json",
+  "mixins": [
+    "MixinNetworkManager"
+  ],
+  "client": [],
+  "server": []
+}
