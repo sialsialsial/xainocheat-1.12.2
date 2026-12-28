@@ -37,6 +37,7 @@ import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.tileentity.TileEntityShulkerBox;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.network.play.client.CPacketEntityAction;
+import net.minecraft.network.play.client.CPacketPlayer;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
@@ -52,9 +53,11 @@ import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Queue;
 import java.util.UUID;
 
 public class ClickGui extends GuiScreen {
@@ -690,6 +693,15 @@ public class ClickGui extends GuiScreen {
         // Added for AntiBot
         private static final Map<UUID, Long> botSpawnTime = new HashMap<>();
 
+        // Added for Blink
+        private final Queue<CPacketPlayer> blinkPackets = new LinkedList<>();
+        private boolean blinkSending = false;
+        private EntityOtherPlayerMP blinkBody = null;
+
+        // Added for AutoTotem
+        private long totemReactionTime = 0;
+        private boolean hadTotem = false;
+
         public static void register() {
             MinecraftForge.EVENT_BUS.register(new TickHandler());
         }
@@ -849,6 +861,18 @@ public class ClickGui extends GuiScreen {
         }
 
         @SubscribeEvent
+        public void onPacketSend(PacketEvent.Send event) {
+            Module blink = ModuleManager.getByName("Blink");
+            if (blink == null || !blink.isEnabled()) return;
+            if (mc.player == null || mc.world == null) return;
+
+            if (event.packet instanceof CPacketPlayer) {
+                event.setCanceled(true);
+                blinkPackets.add((CPacketPlayer) event.packet);
+            }
+        }
+
+        @SubscribeEvent
         public void onClientTick(TickEvent.ClientTickEvent event) {
             if (event.phase != TickEvent.Phase.END) return;
             ModuleManager.init();
@@ -874,6 +898,29 @@ public class ClickGui extends GuiScreen {
             Module aimbow = ModuleManager.getByName("AimBow");
             Module autoeat = ModuleManager.getByName("AutoEat");
             Module freecam = ModuleManager.getByName("Freecam");
+            Module blink = ModuleManager.getByName("Blink");
+
+            // Blink
+            if (blink != null && blink.isEnabled()) {
+                if (blinkBody == null) {
+                    blinkBody = new EntityOtherPlayerMP(mc.world, mc.player.getGameProfile());
+                    blinkBody.copyLocationAndAnglesFrom(mc.player);
+                    blinkBody.rotationYawHead = mc.player.rotationYawHead;
+                    mc.world.addEntityToWorld(-114514, blinkBody);
+                }
+            } else {
+                if (!blinkPackets.isEmpty() && !blinkSending) {
+                    blinkSending = true;
+                    while (!blinkPackets.isEmpty()) {
+                        mc.player.connection.sendPacket(blinkPackets.poll());
+                    }
+                    blinkSending = false;
+                }
+                if (blinkBody != null) {
+                    mc.world.removeEntityFromWorld(blinkBody.getEntityId());
+                    blinkBody = null;
+                }
+            }
 
             // FastUse
             if (fastuse != null && fastuse.isEnabled()) {
@@ -1195,6 +1242,7 @@ public class ClickGui extends GuiScreen {
             }
 
             // Freecam
+            // Исправлено перемещение камеры игрока
             if (freecam != null && freecam.isEnabled()) {
                 if (!freecamWasActive) {
                     freecamWasActive = true;
@@ -1210,7 +1258,8 @@ public class ClickGui extends GuiScreen {
                     freecamBody.chasingPosX = freecamBody.posX;
                     freecamBody.chasingPosY = freecamBody.posY;
                     freecamBody.chasingPosZ = freecamBody.posZ;
-                    mc.world.addEntityToWorld(-(int)(Math.random() * 10000), freecamBody);
+                    mc.world.addEntityToWorld(-9999, freecamBody);
+                    mc.cameraEntity = freecamBody;
                 }
 
                 boolean noclip = true;
@@ -1218,9 +1267,9 @@ public class ClickGui extends GuiScreen {
                     if (s instanceof BooleanSetting && s.name.equals("NoClip"))
                         noclip = ((BooleanSetting) s).value;
                 if (noclip) {
-                    mc.player.noClip = true;
-                    mc.player.onGround = false;
-                    mc.player.fallDistance = 0;
+                    freecamBody.noClip = true;
+                    freecamBody.onGround = false;
+                    freecamBody.fallDistance = 0;
                 }
 
                 double speed = 0.8;
@@ -1241,17 +1290,19 @@ public class ClickGui extends GuiScreen {
                 if (mc.gameSettings.keyBindLeft.isKeyDown()) { mx += Math.cos(yaw) * speed; mz += Math.sin(yaw) * speed; }
                 if (mc.gameSettings.keyBindRight.isKeyDown()) { mx -= Math.cos(yaw) * speed; mz -= Math.sin(yaw) * speed; }
 
-                mc.player.motionX = mx;
-                mc.player.motionY = my;
-                mc.player.motionZ = mz;
+                freecamBody.motionX = mx;
+                freecamBody.motionY = my;
+                freecamBody.motionZ = mz;
+                freecamBody.posX += mx;
+                freecamBody.posY += my;
+                freecamBody.posZ += mz;
+                freecamBody.setPosition(freecamBody.posX, freecamBody.posY, freecamBody.posZ);
             } else if (freecamWasActive) {
                 freecamWasActive = false;
 
+                mc.cameraEntity = mc.player;
+
                 if (freecamBody != null) {
-                    mc.player.setPositionAndRotation(
-                            freecamBody.posX, freecamBody.posY, freecamBody.posZ,
-                            mc.player.rotationYaw, mc.player.rotationPitch
-                    );
                     mc.world.removeEntityFromWorld(freecamBody.getEntityId());
                     freecamBody = null;
                 }
@@ -1265,7 +1316,19 @@ public class ClickGui extends GuiScreen {
             }
 
         // Scaffold
+        // Maded some cool changes
         if (scaffold != null && scaffold.isEnabled()) {
+            BlockPos under = new BlockPos(
+                MathHelper.floor(mc.player.posX),
+                MathHelper.floor(mc.player.posY) - 1,
+                MathHelper.floor(mc.player.posZ)
+            );
+            if (mc.world.isAirBlock(under) && mc.player.onGround) {
+                setKeyPressed(mc.gameSettings.keyBindSneak, true);
+            } else if (mc.player.onGround) {
+                setKeyPressed(mc.gameSettings.keyBindSneak, false);
+            }
+
             int bx = MathHelper.floor(mc.player.posX);
             int by = MathHelper.floor(mc.player.posY) - 1;
             int bz = MathHelper.floor(mc.player.posZ);
@@ -1354,27 +1417,35 @@ public class ClickGui extends GuiScreen {
             }
         }
         // AutoTotem
+        // Maded some cool changes
         if (autototem != null && autototem.isEnabled()) {
             if (mc.player.openContainer == mc.player.inventoryContainer) {
                 ItemStack offhand = mc.player.getHeldItemOffhand();
+                boolean hasTotem = !offhand.isEmpty() && offhand.getItem() == Items.TOTEM_OF_UNDYING;
+
+                if (hadTotem && !hasTotem) {
+                    totemReactionTime = System.currentTimeMillis() + 150;
+                }
+                hadTotem = hasTotem;
+
+                if (System.currentTimeMillis() < totemReactionTime) return;
+
                 ItemStack cursor = mc.player.inventory.getItemStack();
                 if (!cursor.isEmpty() && cursor.getItem() == Items.TOTEM_OF_UNDYING) {
                     mc.playerController.windowClick(0, 45, 0, ClickType.PICKUP, mc.player);
                     mc.playerController.updateController();
                     return;
                 }
-                
-                if (offhand.isEmpty() || offhand.getItem() != Items.TOTEM_OF_UNDYING) {
-                    if (cursor.isEmpty()) {
-                        int totemSlot = findTotemSlot();
-                        if (totemSlot != -1) {
+
+                if (!hasTotem && cursor.isEmpty()) {
+                    int totemSlot = findTotemSlot();
+                    if (totemSlot != -1) {
+                        mc.playerController.windowClick(0, totemSlot, 0, ClickType.PICKUP, mc.player);
+                        mc.playerController.windowClick(0, 45, 0, ClickType.PICKUP, mc.player);
+                        if (!mc.player.inventory.getItemStack().isEmpty()) {
                             mc.playerController.windowClick(0, totemSlot, 0, ClickType.PICKUP, mc.player);
-                            mc.playerController.windowClick(0, 45, 0, ClickType.PICKUP, mc.player);
-                            if (!mc.player.inventory.getItemStack().isEmpty()) {
-                                mc.playerController.windowClick(0, totemSlot, 0, ClickType.PICKUP, mc.player);
-                            }
-                            mc.playerController.updateController();
                         }
+                        mc.playerController.updateController();
                     }
                 }
             }
