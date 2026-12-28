@@ -683,6 +683,7 @@ public class ClickGui extends GuiScreen {
 
         // Added for FreeCam
         public static EntityOtherPlayerMP freecamBody = null;
+        private EntityOtherPlayerMP freecamPlayerBody = null;
         private boolean freecamWasActive = false;
         private double freecamMotionX, freecamMotionY, freecamMotionZ;
 
@@ -698,6 +699,7 @@ public class ClickGui extends GuiScreen {
         private final Queue<CPacketPlayer> blinkPackets = new LinkedList<>();
         private boolean blinkSending = false;
         private EntityOtherPlayerMP blinkBody = null;
+        private long blinkDisableTime = 0;
 
         // Added for AutoTotem
         private long totemReactionTime = 0;
@@ -918,13 +920,30 @@ public class ClickGui extends GuiScreen {
                     blinkBody.rotationYawHead = mc.player.rotationYawHead;
                     mc.world.addEntityToWorld(-114514, blinkBody);
                 }
+                blinkDisableTime = 0;
             } else {
-                if (!blinkPackets.isEmpty() && !blinkSending) {
-                    blinkSending = true;
-                    while (!blinkPackets.isEmpty()) {
-                        mc.player.connection.sendPacket(blinkPackets.poll());
+                if (!blinkPackets.isEmpty()) {
+                    if (blinkDisableTime == 0) {
+                        blinkDisableTime = System.currentTimeMillis();
                     }
-                    blinkSending = false;
+                    double delayTicks = 1.0;
+                    if (blink != null) {
+                        for (Setting s : blink.settings) {
+                            if (s instanceof SliderSetting && s.name.equals("Delay")) {
+                                delayTicks = ((SliderSetting) s).value;
+                            }
+                        }
+                    }
+                    if (System.currentTimeMillis() - blinkDisableTime >= (long)(delayTicks * 50.0)) {
+                        blinkSending = true;
+                        while (!blinkPackets.isEmpty()) {
+                            mc.player.connection.sendPacket(blinkPackets.poll());
+                        }
+                        blinkSending = false;
+                        blinkDisableTime = 0;
+                    }
+                } else {
+                    blinkDisableTime = 0;
                 }
                 if (blinkBody != null) {
                     mc.world.removeEntityFromWorld(blinkBody.getEntityId());
@@ -1269,6 +1288,15 @@ public class ClickGui extends GuiScreen {
                     freecamBody.chasingPosZ = freecamBody.posZ;
                     mc.world.addEntityToWorld(-9999, freecamBody);
                     mc.setRenderViewEntity(freecamBody);
+
+                    freecamPlayerBody = new EntityOtherPlayerMP(mc.world, mc.player.getGameProfile());
+                    freecamPlayerBody.copyLocationAndAnglesFrom(mc.player);
+                    freecamPlayerBody.rotationYawHead = mc.player.rotationYawHead;
+                    freecamPlayerBody.renderYawOffset = mc.player.renderYawOffset;
+                    freecamPlayerBody.chasingPosX = freecamPlayerBody.posX;
+                    freecamPlayerBody.chasingPosY = freecamPlayerBody.posY;
+                    freecamPlayerBody.chasingPosZ = freecamPlayerBody.posZ;
+                    mc.world.addEntityToWorld(-9998, freecamPlayerBody);
                 }
 
                 // Fix: sync mouse rotation to freecam body
@@ -1277,6 +1305,29 @@ public class ClickGui extends GuiScreen {
                 freecamBody.prevRotationYaw = mc.player.prevRotationYaw;
                 freecamBody.prevRotationPitch = mc.player.prevRotationPitch;
                 freecamBody.rotationYawHead = mc.player.rotationYawHead;
+
+                // Sync body rotation and equipment
+                if (freecamPlayerBody != null) {
+                    freecamPlayerBody.rotationYaw = mc.player.rotationYaw;
+                    freecamPlayerBody.rotationPitch = mc.player.rotationPitch;
+                    freecamPlayerBody.prevRotationYaw = mc.player.prevRotationYaw;
+                    freecamPlayerBody.prevRotationPitch = mc.player.prevRotationPitch;
+                    freecamPlayerBody.rotationYawHead = mc.player.rotationYawHead;
+
+                    for (int i = 0; i < 4; i++) {
+                        freecamPlayerBody.inventory.armorInventory.set(
+                            i, mc.player.inventory.armorInventory.get(i).copy()
+                        );
+                    }
+                    freecamPlayerBody.inventory.currentItem = mc.player.inventory.currentItem;
+                    freecamPlayerBody.inventory.mainInventory.set(
+                        freecamPlayerBody.inventory.currentItem,
+                        mc.player.inventory.getStackInSlot(mc.player.inventory.currentItem).copy()
+                    );
+                    freecamPlayerBody.inventory.offHandInventory.set(
+                        0, mc.player.inventory.offHandInventory.get(0).copy()
+                    );
+                }
 
                 boolean noclip = true;
                 for (Setting s : freecam.settings)
@@ -1321,6 +1372,10 @@ public class ClickGui extends GuiScreen {
                 if (freecamBody != null) {
                     mc.world.removeEntityFromWorld(freecamBody.getEntityId());
                     freecamBody = null;
+                }
+                if (freecamPlayerBody != null) {
+                    mc.world.removeEntityFromWorld(freecamPlayerBody.getEntityId());
+                    freecamPlayerBody = null;
                 }
 
                 mc.player.motionX = freecamMotionX;
