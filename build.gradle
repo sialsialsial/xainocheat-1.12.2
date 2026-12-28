@@ -1,65 +1,75 @@
 buildscript {
-	repositories {
-		mavenCentral()
-		maven { url = "https://maven.minecraftforge.net/" }
-	}
-	
-	dependencies {
-		classpath group: "net.minecraftforge.gradle", name: "ForgeGradle", version: "5.1.+"
-	}
+    repositories {
+        mavenCentral()
+        maven { url = "https://maven.minecraftforge.net/" }
+        maven { url = "https://repo.spongepowered.org/repository/maven-public/" }
+    }
+    dependencies {
+        classpath group: "net.minecraftforge.gradle", name: "ForgeGradle", version: "5.1.+"
+        classpath "org.spongepowered:mixingradle:0.7-SNAPSHOT"
+    }
 }
 
 apply plugin: "java"
 apply plugin: "net.minecraftforge.gradle"
+apply plugin: "org.spongepowered.mixin"
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(8)
 compileJava {
-	sourceCompatibility = "8"
-	targetCompatibility = "8"
+    sourceCompatibility = "8"
+    targetCompatibility = "8"
 }
 
 repositories {
-	maven {
-		url = "https://maven.minecraftforge.net/"
-	}
+    maven { url = "https://maven.minecraftforge.net/" }
+    maven { url = "https://repo.spongepowered.org/repository/maven-public/" }
 }
 
 dependencies {
-	minecraft "net.minecraftforge:forge:1.12.2-14.23.5.2860"
+    minecraft "net.minecraftforge:forge:1.12.2-14.23.5.2860"
+    implementation 'org.spongepowered:mixin:0.8.5'
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 }
 
 minecraft {
-	mappings channel: "stable", version: "39-1.12"
-	
-	accessTransformer = project.file('src/main/resources/META-INF/accesstransformer.cfg')
-	
-	runs {
-		"client" {
-			workingDirectory file("./run")
-			mods { "${project.name}" { source sourceSets.main } }
-		}
-		
-		"server" {
-			workingDirectory file("./run/server")
-			mods { "${project.name}" { source sourceSets.main } }
-		}
-	}
+    mappings channel: "stable", version: "39-1.12"
+    accessTransformer = project.file('src/main/resources/META-INF/accesstransformer.cfg')
+    runs {
+        "client" {
+            workingDirectory file("./run")
+            property "mixin.env.remapRefMap", "true"
+            property "mixin.env.refMapRemappingFile", "${projectDir}/build/createSrgToMcp/output.srg"
+            mods { "${project.name}" { source sourceSets.main } }
+        }
+        "server" {
+            workingDirectory file("./run/server")
+            mods { "${project.name}" { source sourceSets.main } }
+        }
+    }
+}
+
+mixin {
+    add sourceSets.main, "xainocheat.refmap.json"
 }
 
 jar {
     manifest {
-        attributes 'FMLAT': 'accesstransformer.cfg'
+        attributes(
+            'FMLAT': 'accesstransformer.cfg',
+            'MixinConfigs': 'mixins.xainocheat.json',
+            'TweakClass': 'org.spongepowered.asm.launch.MixinTweaker',
+            'TweakOrder': '0',
+            'FMLCorePluginContainsFMLMod': 'true',
+            'ForceLoadAsMod': 'true'
+        )
     }
 }
 
 processResources {
-	inputs.property "version", project.version
-	
-	filesMatching("mcmod.info") {
-		expand "version": project.version
-	}
+    inputs.property "version", project.version
+    filesMatching("mcmod.info") {
+        expand "version": project.version
+    }
 }
 
-//When Forge 1.12 loads mods from a directory that's been put on the classpath, it expects to find resources in the same directory.
-//Default Gradle behavior puts resources in ./build/resources/main instead of ./build/classes/main/java. Let's change that.
 sourceSets.all { it.output.resourcesDir = it.output.classesDirs.getFiles().iterator().next() }
