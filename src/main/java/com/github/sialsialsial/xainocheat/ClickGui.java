@@ -1259,7 +1259,7 @@ public class ClickGui extends GuiScreen {
                     freecamBody.chasingPosY = freecamBody.posY;
                     freecamBody.chasingPosZ = freecamBody.posZ;
                     mc.world.addEntityToWorld(-9999, freecamBody);
-                    mc.cameraEntity = freecamBody;
+                    mc.renderViewEntity = freecamBody;
                 }
 
                 boolean noclip = true;
@@ -1300,7 +1300,7 @@ public class ClickGui extends GuiScreen {
             } else if (freecamWasActive) {
                 freecamWasActive = false;
 
-                mc.cameraEntity = mc.player;
+                mc.renderViewEntity = mc.player;
 
                 if (freecamBody != null) {
                     mc.world.removeEntityFromWorld(freecamBody.getEntityId());
