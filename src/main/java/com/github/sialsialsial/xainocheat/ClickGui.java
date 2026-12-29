@@ -250,6 +250,7 @@ public class ClickGui extends GuiScreen {
             add(autoeat);
 
             Module blink = new Module("Blink", Category.NETWORK);
+            blink.settings.add(new BooleanSetting("Delay", true));
             blink.settings.add(new SliderSetting("Delay", 1.0, 1.0, 20.0));
             add(blink);
 
@@ -923,24 +924,36 @@ public class ClickGui extends GuiScreen {
                 blinkDisableTime = 0;
             } else {
                 if (!blinkPackets.isEmpty()) {
-                    if (blinkDisableTime == 0) {
-                        blinkDisableTime = System.currentTimeMillis();
-                    }
+                    boolean delayEnabled = true;
                     double delayTicks = 1.0;
                     if (blink != null) {
                         for (Setting s : blink.settings) {
-                            if (s instanceof SliderSetting && s.name.equals("Delay")) {
+                            if (s instanceof BooleanSetting && s.name.equals("Delay")) {
+                                delayEnabled = ((BooleanSetting) s).value;
+                            } else if (s instanceof SliderSetting && s.name.equals("Delay")) {
                                 delayTicks = ((SliderSetting) s).value;
                             }
                         }
                     }
-                    if (System.currentTimeMillis() - blinkDisableTime >= (long)(delayTicks * 50.0)) {
+                    if (!delayEnabled) {
                         blinkSending = true;
                         while (!blinkPackets.isEmpty()) {
                             mc.player.connection.sendPacket(blinkPackets.poll());
                         }
                         blinkSending = false;
                         blinkDisableTime = 0;
+                    } else {
+                        if (blinkDisableTime == 0) {
+                            blinkDisableTime = System.currentTimeMillis();
+                        }
+                        if (System.currentTimeMillis() - blinkDisableTime >= (long)(delayTicks * 50.0)) {
+                            blinkSending = true;
+                            while (!blinkPackets.isEmpty()) {
+                                mc.player.connection.sendPacket(blinkPackets.poll());
+                            }
+                            blinkSending = false;
+                            blinkDisableTime = 0;
+                        }
                     }
                 } else {
                     blinkDisableTime = 0;
@@ -1306,14 +1319,8 @@ public class ClickGui extends GuiScreen {
                 freecamBody.prevRotationPitch = mc.player.prevRotationPitch;
                 freecamBody.rotationYawHead = mc.player.rotationYawHead;
 
-                // Sync body rotation and equipment
+                // Sync equipment only (no body rotation)
                 if (freecamPlayerBody != null) {
-                    freecamPlayerBody.rotationYaw = mc.player.rotationYaw;
-                    freecamPlayerBody.rotationPitch = mc.player.rotationPitch;
-                    freecamPlayerBody.prevRotationYaw = mc.player.prevRotationYaw;
-                    freecamPlayerBody.prevRotationPitch = mc.player.prevRotationPitch;
-                    freecamPlayerBody.rotationYawHead = mc.player.rotationYawHead;
-
                     for (int i = 0; i < 4; i++) {
                         freecamPlayerBody.inventory.armorInventory.set(
                             i, mc.player.inventory.armorInventory.get(i).copy()
