@@ -202,7 +202,6 @@ public class ClickGui extends GuiScreen {
             add(autototem);
 
             Module fly = new Module("Fly", Category.MOVEMENT);
-            fly.settings.add(new SliderSetting("Speed", 0.8, 0.1, 3.0));
             fly.settings.add(new SliderSetting("Horizontal Speed", 0.8, 0.1, 3.0));
             fly.settings.add(new SliderSetting("Vertical Speed", 0.5, 0.1, 2.0));
             add(fly);
@@ -257,7 +256,7 @@ public class ClickGui extends GuiScreen {
             add(autoeat);
 
             Module blink = new Module("Blink", Category.NETWORK);
-            blink.settings.add(new BooleanSetting("DelayCheckBox", true));
+            blink.settings.add(new BooleanSetting("UseDelay", true));
             blink.settings.add(new SliderSetting("Delay", 1.0, 1.0, 20.0));
             add(blink);
 
@@ -403,9 +402,8 @@ public class ClickGui extends GuiScreen {
         int getTotalHeight() {
             int h = 16;
             for (Setting s : module.settings) h += s.getHeight();
-            if (!module.settings.isEmpty()) {
-                h += 18 + 18 + 12;
-            }
+            if (!module.settings.isEmpty()) h += 18;
+            h += 18 + 12;
             return h;
         }
     }
@@ -513,32 +511,29 @@ public class ClickGui extends GuiScreen {
         }
 
         if (!sp.module.settings.isEmpty()) {
-            // Reset button
             boolean resetHover = isHovered(mouseX, mouseY, sp.x + 4, cy + 1, SETTINGS_WIDTH - 8, 14);
             drawRect(sp.x + 4, cy + 1, sp.x + SETTINGS_WIDTH - 4, cy + 15,
                     resetHover ? 0xFF3A3A3A : 0xFF2A2A2A);
             fontRenderer.drawString("Reset", sp.x + 8, cy + 4, 0xFFFFFFFF);
             cy += 18;
-
-            // Bind button
-            boolean bindHover = isHovered(mouseX, mouseY, sp.x + 4, cy + 1, SETTINGS_WIDTH - 8, 14);
-            drawRect(sp.x + 4, cy + 1, sp.x + SETTINGS_WIDTH - 4, cy + 15,
-                    bindHover ? 0xFF3A3A3A : 0xFF2A2A2A);
-            fontRenderer.drawString("Bind", sp.x + 8, cy + 4, 0xFFFFFFFF);
-            cy += 14;
-
-            // Bind text
-            String bindText;
-            if (sp.module.binding) {
-                bindText = "...";
-            } else if (sp.module.bind == -1) {
-                bindText = "BIND";
-            } else {
-                bindText = Keyboard.getKeyName(sp.module.bind);
-            }
-            fontRenderer.drawString(bindText, sp.x + 4, cy, 0xFFAAAAAA);
-            cy += 12;
         }
+
+        boolean bindHover = isHovered(mouseX, mouseY, sp.x + 4, cy + 1, SETTINGS_WIDTH - 8, 14);
+        drawRect(sp.x + 4, cy + 1, sp.x + SETTINGS_WIDTH - 4, cy + 15,
+                bindHover ? 0xFF3A3A3A : 0xFF2A2A2A);
+        fontRenderer.drawString("Bind", sp.x + 8, cy + 4, 0xFFFFFFFF);
+        cy += 14;
+
+        String bindText;
+        if (sp.module.binding) {
+            bindText = "...";
+        } else if (sp.module.bind == -1) {
+            bindText = "BIND";
+        } else {
+            bindText = Keyboard.getKeyName(sp.module.bind);
+        }
+        fontRenderer.drawString(bindText, sp.x + 4, cy, 0xFFAAAAAA);
+        cy += 12;
     }
 
     @Override
@@ -568,7 +563,6 @@ public class ClickGui extends GuiScreen {
             for (Module m : ModuleManager.getByCategory(p.category)) {
                 if (isHovered(mouseX, mouseY, p.x, y, PANEL_WIDTH, ROW_HEIGHT)) {
                     if (mouseButton == 0) m.toggle();
-                    // Fixed: close if already open
                     else if (mouseButton == 1) {
                         SettingsPanel existing = null;
                         for (SettingsPanel sp : settingsPanels) {
@@ -640,20 +634,18 @@ public class ClickGui extends GuiScreen {
             }
 
             if (!sp.module.settings.isEmpty()) {
-                // Reset button
                 if (mouseButton == 0 && isHovered(mouseX, mouseY, sp.x + 4, cy + 1, SETTINGS_WIDTH - 8, 14)) {
                     resetModule(sp.module);
                     return;
                 }
                 cy += 18;
-
-                // Bind button
-                if (mouseButton == 0 && isHovered(mouseX, mouseY, sp.x + 4, cy + 1, SETTINGS_WIDTH - 8, 14)) {
-                    sp.module.binding = true;
-                    return;
-                }
-                cy += 14;
             }
+
+            if (mouseButton == 0 && isHovered(mouseX, mouseY, sp.x + 4, cy + 1, SETTINGS_WIDTH - 8, 14)) {
+                sp.module.binding = true;
+                return;
+            }
+            cy += 14;
         }
     }
 
@@ -997,7 +989,6 @@ public class ClickGui extends GuiScreen {
                 lastConfigSave = System.currentTimeMillis();
             }
 
-            // Added: Bind handling
             // Bind handling
             if (mc.currentScreen == null) {
                 for (Module m : ModuleManager.getAll()) {
@@ -1040,7 +1031,7 @@ public class ClickGui extends GuiScreen {
                     double delayTicks = 1.0;
                     if (blink != null) {
                         for (Setting s : blink.settings) {
-                            if (s instanceof BooleanSetting && s.name.equals("DelayCheckBox")) {
+                            if (s instanceof BooleanSetting && s.name.equals("UseDelay")) {
                                 delayEnabled = ((BooleanSetting) s).value;
                             } else if (s instanceof SliderSetting && s.name.equals("Delay")) {
                                 delayTicks = ((SliderSetting) s).value;
@@ -1123,13 +1114,11 @@ public class ClickGui extends GuiScreen {
             // Fly
             if (fly != null && fly.isEnabled()) {
                 float yaw = (float) Math.toRadians(mc.player.rotationYaw);
-                double speed = 0.8;
                 double horizontalSpeed = 0.8;
                 double verticalSpeed = 0.5;
                 for (Setting s : fly.settings) {
                     if (s instanceof SliderSetting) {
-                        if (s.name.equals("Speed")) speed = ((SliderSetting) s).value;
-                        else if (s.name.equals("Horizontal Speed")) horizontalSpeed = ((SliderSetting) s).value;
+                        if (s.name.equals("Horizontal Speed")) horizontalSpeed = ((SliderSetting) s).value;
                         else if (s.name.equals("Vertical Speed")) verticalSpeed = ((SliderSetting) s).value;
                     }
                 }
