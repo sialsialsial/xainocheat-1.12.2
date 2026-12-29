@@ -765,6 +765,10 @@ public class ClickGui extends GuiScreen {
         private long lastAttackTime = 0;
         private long lastConfigSave = 0;
         private int lastSlot = -1;
+        
+        // Added for Scaffold "V2" fix
+        private boolean scaffoldSneaking = false;
+        private long lastScaffoldPlace = 0;
 
         // Added for AutoEat
         private long lastAutoEatCheck = 0;
@@ -1505,52 +1509,61 @@ public class ClickGui extends GuiScreen {
             }
 
         // Scaffold
+        // Fixed Scaffold`s Eagle
         if (scaffold != null && scaffold.isEnabled()) {
             BlockPos under = new BlockPos(
                 MathHelper.floor(mc.player.posX),
                 MathHelper.floor(mc.player.posY) - 1,
                 MathHelper.floor(mc.player.posZ)
             );
-            if (mc.world.isAirBlock(under) && mc.player.onGround) {
+            boolean needSneak = mc.world.isAirBlock(under) && mc.player.onGround;
+
+            if (needSneak && !scaffoldSneaking) {
                 setKeyPressed(mc.gameSettings.keyBindSneak, true);
-            } else if (mc.player.onGround) {
+                scaffoldSneaking = true;
+            } else if (!needSneak && scaffoldSneaking) {
                 setKeyPressed(mc.gameSettings.keyBindSneak, false);
+                scaffoldSneaking = false;
             }
 
-            int bx = MathHelper.floor(mc.player.posX);
-            int by = MathHelper.floor(mc.player.posY) - 1;
-            int bz = MathHelper.floor(mc.player.posZ);
-            BlockPos below = new BlockPos(bx, by, bz);
+            long now = System.currentTimeMillis();
+            if (now - lastScaffoldPlace >= 50) {
+                int bx = MathHelper.floor(mc.player.posX);
+                int by = MathHelper.floor(mc.player.posY) - 1;
+                int bz = MathHelper.floor(mc.player.posZ);
+                BlockPos below = new BlockPos(bx, by, bz);
 
-            if (mc.world.isAirBlock(below) || mc.world.getBlockState(below).getBlock().isReplaceable(mc.world, below)) {
-                int blockSlot = findBlockSlot();
-                if (blockSlot != -1) {
-                    int prevSlot = mc.player.inventory.currentItem;
-                    float prevPitch = mc.player.rotationPitch;
+                if (mc.world.isAirBlock(below) || mc.world.getBlockState(below).getBlock().isReplaceable(mc.world, below)) {
+                    int blockSlot = findBlockSlot();
+                        if (blockSlot != -1) {
+                            int prevSlot = mc.player.inventory.currentItem;
+                            float prevPitch = mc.player.rotationPitch;
 
-                    if (blockSlot < 9) {
-                        mc.player.inventory.currentItem = blockSlot;
-                    } else {
-                        mc.playerController.windowClick(0, blockSlot, prevSlot, ClickType.QUICK_MOVE, mc.player);
-                    }
+                            if (blockSlot < 9) {
+                                mc.player.inventory.currentItem = blockSlot;
+                            } else {
+                                mc.playerController.windowClick(0, blockSlot, prevSlot, ClickType.QUICK_MOVE, mc.player);
+                            }
 
-                    mc.player.rotationPitch = 90.0F;
-                    Vec3d hitVec = new Vec3d(bx + 0.5, by + 1.0, bz + 0.5);
-                    mc.playerController.processRightClickBlock(
-                        mc.player,
-                        mc.world,
-                        below,
-                        EnumFacing.UP,
-                        hitVec,
-                        EnumHand.MAIN_HAND
-                    );
+                            mc.player.rotationPitch = 90.0F;
+                            Vec3d hitVec = new Vec3d(bx + 0.5, by + 1.0, bz + 0.5);
+                            mc.playerController.processRightClickBlock(
+                                mc.player,
+                                mc.world,
+                                below,
+                                EnumFacing.UP,
+                                hitVec,
+                                EnumHand.MAIN_HAND
+                            );
 
-                    if (blockSlot < 9) {
-                        mc.player.inventory.currentItem = prevSlot;
-                    } else {
-                        mc.playerController.windowClick(0, blockSlot, prevSlot, ClickType.QUICK_MOVE, mc.player);
-                    }
-                    mc.player.rotationPitch = prevPitch;
+                            if (blockSlot < 9) {
+                                mc.player.inventory.currentItem = prevSlot;
+                            } else {
+                                mc.playerController.windowClick(0, blockSlot, prevSlot, ClickType.QUICK_MOVE, mc.player);
+                            }
+                            mc.player.rotationPitch = prevPitch;
+                            lastScaffoldPlace = now;
+                        }
                 }
             }
         }
