@@ -998,14 +998,17 @@ public class ClickGui extends GuiScreen {
             }
 
             // Added: Bind handling
-            for (Module m : ModuleManager.getAll()) {
-                if (m.bind != -1 && Keyboard.isKeyDown(m.bind)) {
-                    if (!m.bindPressed) {
-                        m.bindPressed = true;
-                        m.toggle();
+            // Bind handling
+            if (mc.currentScreen == null) {
+                for (Module m : ModuleManager.getAll()) {
+                    if (m.bind != -1 && Keyboard.isKeyDown(m.bind)) {
+                        if (!m.bindPressed) {
+                            m.bindPressed = true;
+                            m.toggle();
+                        }
+                    } else {
+                        m.bindPressed = false;
                     }
-                } else {
-                    m.bindPressed = false;
                 }
             }
 
