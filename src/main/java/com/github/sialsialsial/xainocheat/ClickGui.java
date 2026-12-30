@@ -9,6 +9,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.inventory.ClickType;
 import net.minecraft.inventory.EntityEquipmentSlot;
 import net.minecraft.init.Items;
@@ -16,6 +17,7 @@ import net.minecraft.item.ItemElytra;
 import net.minecraft.item.ItemFood;
 import net.minecraft.item.ItemFishingRod;
 import net.minecraft.util.ChatAllowedCharacters;
+import net.minecraft.init.Blocks;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
@@ -1023,6 +1025,7 @@ public class ClickGui extends GuiScreen {
             Module autoeat = ModuleManager.getByName("AutoEat");
             Module freecam = ModuleManager.getByName("Freecam");
             Module blink = ModuleManager.getByName("Blink");
+            Module icespeed = ModuleManager.getByName("IceSpeed"); // Added for IceSpeed
 
             // Blink
             if (blink != null && blink.isEnabled()) {
@@ -1655,6 +1658,34 @@ public class ClickGui extends GuiScreen {
                             mc.playerController.windowClick(0, totemSlot, 0, ClickType.PICKUP, mc.player);
                         }
                         mc.playerController.updateController();
+                    }
+                }
+            }
+            // Added: IceSpeed
+            if (icespeed != null && icespeed.isEnabled()) {
+                if (mc.player != null && mc.world != null && mc.player.onGround) {
+
+                    BlockPos below = new BlockPos(
+                        mc.player.posX,
+                        mc.player.getEntityBoundingBox().minY - 0.01,
+                        mc.player.posZ
+                    );
+
+                    Block block = mc.world.getBlockState(below).getBlock();
+
+                    if (block == Blocks.ICE || block == Blocks.PACKED_ICE || block == Blocks.FROSTED_ICE) {
+
+                        double speed = 1.0;
+
+                        for (Setting setting : icespeed.settings) {
+                            if (setting instanceof SliderSetting && setting.name.equals("Speed")) {
+                                speed = ((SliderSetting) setting).value;
+                                break;
+                            }
+                        }
+
+                        mc.player.motionX *= speed;
+                        mc.player.motionZ *= speed;
                     }
                 }
             }
