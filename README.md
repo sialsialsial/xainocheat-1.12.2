@@ -1,6 +1,7 @@
 # XainoCheat
 
-<img width="134" height="134" alt="XainoCheat logo" src="[https://github.com/user-attachments/assets/30313205-a823-4b69-a89c-cb40993ab91a](https://github.com/user-attachments/assets/30313205-a823-4b69-a89c-cb40993ab91a)" />
+<img width="134" height="134" alt="modmenuicon" src="https://github.com/user-attachments/assets/baca1546-4b34-424e-b4b1-d0a8e47beef3" />
+
 
 ## Development
 
