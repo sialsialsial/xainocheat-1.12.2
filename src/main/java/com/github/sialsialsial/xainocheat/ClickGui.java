@@ -216,6 +216,10 @@ public class ClickGui extends GuiScreen {
             elytrafly.settings.add(new SliderSetting("Vertical Speed", 0.6, 0.1, 2.0));
             add(elytrafly);
 
+            Module icespeed = new Module("IceSpeed", Category.MOVEMENT);
+            icespeed.settings.add(new SliderSetting("Speed", 0.98, 0.98, 1.5));
+            add(icespeed);
+
             Module esp = new Module("ESP", Category.RENDER);
             esp.settings.add(new BooleanSetting("Players", true));
             esp.settings.add(new BooleanSetting("Animals", true));
