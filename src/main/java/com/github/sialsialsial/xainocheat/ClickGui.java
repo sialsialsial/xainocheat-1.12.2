@@ -232,6 +232,21 @@ public class ClickGui extends GuiScreen {
             icespeed.settings.add(new SliderSetting("Speed", 0.98, 0.98, 1.5));
             add(icespeed);
 
+            Module hud = new Module("HUD", Category.RENDER);
+            hud.settings.add(new SliderSetting("Text Size", 0.75, 0.50, 1.25));
+            hud.settings.add(new TextSetting("Color"));
+            hud.settings.add(new BooleanSetting("Red", false));
+            hud.settings.add(new BooleanSetting("Orange", false));
+            hud.settings.add(new BooleanSetting("Yellow", false));
+            hud.settings.add(new BooleanSetting("Green", false));
+            hud.settings.add(new BooleanSetting("Cyan", false));
+            hud.settings.add(new BooleanSetting("Blue", false));
+            hud.settings.add(new BooleanSetting("Purple", false));
+            hud.settings.add(new BooleanSetting("Pink", false));
+            hud.settings.add(new BooleanSetting("White", true));
+            hud.settings.add(new BooleanSetting("Rainbow", false));
+            add(hud);
+
             Module esp = new Module("ESP", Category.RENDER);
             esp.settings.add(new BooleanSetting("Players", true));
             esp.settings.add(new BooleanSetting("Animals", true));
@@ -618,7 +633,15 @@ public class ClickGui extends GuiScreen {
             for (Setting s : sp.module.settings) {
                 if (s instanceof BooleanSetting) {
                     if (mouseButton == 0 && isHovered(mouseX, mouseY, sp.x + 4, cy, SETTINGS_WIDTH - 8, 14)) {
-                        ((BooleanSetting) s).value = !((BooleanSetting) s).value;
+                        BooleanSetting clicked = (BooleanSetting) s;
+                        clicked.value = !clicked.value;
+                        if (clicked.value && "HUD".equals(sp.module.name)) {
+                            for (Setting other : sp.module.settings) {
+                                if (other instanceof BooleanSetting && other != clicked) {
+                                    ((BooleanSetting) other).value = false;
+                                }
+                            }
+                        }
                         ModuleManager.saveConfig();
                         return;
                     }
@@ -2054,6 +2077,18 @@ public class ClickGui extends GuiScreen {
     // Added: HUD
     private static final HudFont HUD_FONT = new HudFont();
 
+    private static final int[] HUD_COLORS = {
+            0xFFFF3333, // Red
+            0xFFFF9900, // Orange
+            0xFFFFFF33, // Yellow
+            0xFF33DD55, // Green
+            0xFF33DDDD, // Cyan
+            0xFF4488FF, // Blue
+            0xFFAA55DD, // Purple
+            0xFFFF66BB, // Pink
+            0xFFFFFFFF  // White
+    };
+
     @SubscribeEvent
     public void onRenderHud(RenderGameOverlayEvent.Post event) {
         if (event.getType() != RenderGameOverlayEvent.ElementType.TEXT) return;
@@ -2062,31 +2097,49 @@ public class ClickGui extends GuiScreen {
         if (mc.player == null || mc.world == null) return;
 
         ModuleManager.init();
+        Module hud = ModuleManager.getByName("HUD");
+        if (hud == null || !hud.isEnabled()) return;
+
+        float textScale = 0.75F;
+        int selectedColor = 8;
+        boolean rainbow = false;
+        for (Setting setting : hud.settings) {
+            if (setting instanceof SliderSetting && "Text Size".equals(setting.name)) {
+                textScale = (float) ((SliderSetting) setting).value;
+            } else if (setting instanceof BooleanSetting) {
+                BooleanSetting option = (BooleanSetting) setting;
+                if ("Rainbow".equals(option.name) && option.value) {
+                    rainbow = true;
+                } else if (option.value) {
+                    if ("Red".equals(option.name)) selectedColor = 0;
+                    else if ("Orange".equals(option.name)) selectedColor = 1;
+                    else if ("Yellow".equals(option.name)) selectedColor = 2;
+                    else if ("Green".equals(option.name)) selectedColor = 3;
+                    else if ("Cyan".equals(option.name)) selectedColor = 4;
+                    else if ("Blue".equals(option.name)) selectedColor = 5;
+                    else if ("Purple".equals(option.name)) selectedColor = 6;
+                    else if ("Pink".equals(option.name)) selectedColor = 7;
+                    else if ("White".equals(option.name)) selectedColor = 8;
+                }
+            }
+        }
+
         List<Module> enabled = new ArrayList<>();
         for (Module module : ModuleManager.getAll()) {
-            if (module.isEnabled()) enabled.add(module);
+            if (module != hud && module.isEnabled()) enabled.add(module);
         }
         if (enabled.isEmpty()) return;
-
         Collections.sort(enabled, (a, b) -> a.name.compareToIgnoreCase(b.name));
 
         HUD_FONT.ensureLoaded();
         if (!HUD_FONT.isLoaded()) return;
 
         ScaledResolution resolution = new ScaledResolution(mc);
-        int screenWidth = resolution.getScaledWidth();
-        int xRight = screenWidth - 6;
-        int y = 6;
-        int paddingX = 7;
-        int rowHeight = 14;
-        int maxTextWidth = HUD_FONT.getStringWidth("ACTIVE MODULES");
+        float scale = Math.max(0.50F, Math.min(1.25F, textScale));
+        int maxWidth = 0;
         for (Module module : enabled) {
-            maxTextWidth = Math.max(maxTextWidth, HUD_FONT.getStringWidth(module.name));
+            maxWidth = Math.max(maxWidth, HUD_FONT.getStringWidth(module.name));
         }
-
-        int panelWidth = maxTextWidth + paddingX * 2;
-        int panelHeight = 31 + enabled.size() * rowHeight;
-        int panelLeft = xRight - panelWidth;
 
         GlStateManager.pushMatrix();
         GlStateManager.disableDepth();
@@ -2095,19 +2148,21 @@ public class ClickGui extends GuiScreen {
         GlStateManager.tryBlendFuncSeparate(
                 GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA,
                 GL11.GL_ONE, GL11.GL_ZERO);
+        GlStateManager.scale(scale, scale, 1.0F);
 
-        drawRect(panelLeft, y, xRight, y + panelHeight, 0x990D0D0D);
-        drawRect(panelLeft, y, xRight, y + 2, 0xFF42D68B);
-        HUD_FONT.drawString("ACTIVE MODULES", xRight - paddingX - HUD_FONT.getStringWidth("ACTIVE MODULES"), y + 3, 0xFFFFFFFF);
-        drawRect(panelLeft + 5, y + 26, xRight - 5, y + 27, 0x553F3F3F);
-
-        int textY = y + 30;
-        for (Module module : enabled) {
-            int textWidth = HUD_FONT.getStringWidth(module.name);
-            int textX = xRight - paddingX - textWidth;
-            drawRect(panelLeft + 5, textY + 3, panelLeft + 7, textY + 10, 0xFF42D68B);
-            HUD_FONT.drawString(module.name, textX, textY, 0xFFEAEAEA);
-            textY += rowHeight;
+        int right = (int) ((resolution.getScaledWidth() - 6) / scale);
+        int y = (int) (6 / scale);
+        long now = System.currentTimeMillis();
+        float hueBase = (now % 5000L) / 5000.0F;
+        for (int i = 0; i < enabled.size(); i++) {
+            Module module = enabled.get(i);
+            int color = rainbow
+                    ? (0xFF000000 | (java.awt.Color.HSBtoRGB(
+                            (hueBase + i * 0.105F) % 1.0F, 1.0F, 1.0F) & 0x00FFFFFF))
+                    : HUD_COLORS[selectedColor];
+            int x = right - HUD_FONT.getStringWidth(module.name);
+            HUD_FONT.drawString(module.name, x, y, color);
+            y += Math.max(9, HUD_FONT.fontHeight + 2);
         }
 
         GlStateManager.depthMask(true);
@@ -2124,7 +2179,7 @@ public class ClickGui extends GuiScreen {
 
         private DynamicTexture texture;
         private ResourceLocation textureLocation;
-        private int[] charWidths = new int[256];
+        private final int[] charWidths = new int[256];
         private int fontHeight = CELL_SIZE;
         private boolean attempted;
 
