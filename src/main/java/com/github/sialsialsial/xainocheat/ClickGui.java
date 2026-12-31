@@ -1060,7 +1060,7 @@ public class ClickGui extends GuiScreen {
                 ItemStack stack = mc.player.inventory.getStackInSlot(slot);
                 if (stack.isEmpty() || !(stack.getItem() instanceof ItemFishingRod)) continue;
 
-                int score = stack.getEnchantmentLevel(net.minecraft.init.Enchantments.LUCK_OF_THE_SEA) * 100 + stack.getEnchantmentLevel(net.minecraft.init.Enchantments.LURE) * 100 + (stack.isItemStackDamageable() ? (stack.getMaxDamage() - stack.getItemDamage()) / 10 : 0);
+                int score = net.minecraft.enchantment.EnchantmentHelper.getEnchantmentLevel(net.minecraft.init.Enchantments.LUCK_OF_THE_SEA, stack) * 100 + net.minecraft.enchantment.EnchantmentHelper.getEnchantmentLevel(net.minecraft.init.Enchantments.LURE, stack) * 100 + (stack.isItemStackDamageable() ? (stack.getMaxDamage() - stack.getItemDamage()) / 10 : 0);
 
                 if (score > bestScore) {
                     bestScore = score;
@@ -1068,6 +1068,20 @@ public class ClickGui extends GuiScreen {
                 }
             }
             return bestSlot;
+        }
+
+        private static java.lang.reflect.Field fishHookTicksCatchableField = null;
+
+        private int getFishHookTicksCatchable(net.minecraft.entity.projectile.EntityFishHook hook) {
+            try {
+                if (fishHookTicksCatchableField == null) {
+                    fishHookTicksCatchableField = net.minecraftforge.fml.relauncher.ReflectionHelper.findField(net.minecraft.entity.projectile.EntityFishHook.class, "ticksCatchable", "field_146038_az");
+                    fishHookTicksCatchableField.setAccessible(true);
+                }
+                return fishHookTicksCatchableField.getInt(hook);
+            } catch (Exception e) {
+                return 0;
+            }
         }
 
         private BlockPos findSmartFishingTarget() {
@@ -1841,7 +1855,7 @@ public class ClickGui extends GuiScreen {
                     net.minecraft.entity.projectile.EntityFishHook hook = mc.player.fishEntity;
                     long now = System.currentTimeMillis();
 
-                    if (hook != null && autoReel && hook.ticksCatchable > 0
+                    if (hook != null && autoReel && getFishHookTicksCatchable(hook) > 0
                             && now - autoFishLastAction >= (long) reelDelay) {
                         mc.playerController.processRightClick(
                                 mc.player, mc.world, EnumHand.MAIN_HAND);
