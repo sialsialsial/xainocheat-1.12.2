@@ -234,6 +234,7 @@ public class ClickGui extends GuiScreen {
 
             Module hud = new Module("HUD", Category.RENDER);
             hud.settings.add(new SliderSetting("Text Size", 0.75, 0.50, 1.25));
+            hud.settings.add(new SliderSetting("Line Spacing", 1.0, 0.50, 2.00));
             hud.settings.add(new TextSetting("Color"));
             hud.settings.add(new BooleanSetting("Red", false));
             hud.settings.add(new BooleanSetting("Orange", false));
@@ -2101,11 +2102,14 @@ public class ClickGui extends GuiScreen {
         if (hud == null || !hud.isEnabled()) return;
 
         float textScale = 0.75F;
+        float lineSpacing = 1.0F;
         int selectedColor = 8;
         boolean rainbow = false;
         for (Setting setting : hud.settings) {
             if (setting instanceof SliderSetting && "Text Size".equals(setting.name)) {
                 textScale = (float) ((SliderSetting) setting).value;
+            } else if (setting instanceof SliderSetting && "Line Spacing".equals(setting.name)) {
+                lineSpacing = (float) ((SliderSetting) setting).value;
             } else if (setting instanceof BooleanSetting) {
                 BooleanSetting option = (BooleanSetting) setting;
                 if ("Rainbow".equals(option.name) && option.value) {
@@ -2162,7 +2166,7 @@ public class ClickGui extends GuiScreen {
                     : HUD_COLORS[selectedColor];
             int x = right - HUD_FONT.getStringWidth(module.name);
             HUD_FONT.drawString(module.name, x, y, color);
-            y += Math.max(9, HUD_FONT.fontHeight + 2);
+            y += Math.max(1, Math.round((HUD_FONT.fontHeight + 2) * lineSpacing));
         }
 
         GlStateManager.depthMask(true);
