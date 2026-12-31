@@ -21,6 +21,9 @@ import net.minecraft.init.Blocks;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.BufferBuilder;
@@ -41,6 +44,7 @@ import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.network.play.client.CPacketEntityAction;
 import net.minecraft.network.play.client.CPacketPlayer;
 import net.minecraftforge.client.event.RenderHandEvent;
+import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
@@ -50,6 +54,12 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.input.Keyboard;
 
 import java.io.IOException;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.util.Collections;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -2038,6 +2048,182 @@ public class ClickGui extends GuiScreen {
             if (nofall != null && nofall.isEnabled()) {
                 event.setCanceled(true);
             }
+        }
+    }
+
+    // Added: HUD
+    private static final HudFont HUD_FONT = new HudFont();
+
+    @SubscribeEvent
+    public void onRenderHud(RenderGameOverlayEvent.Post event) {
+        if (event.getType() != RenderGameOverlayEvent.ElementType.TEXT) return;
+
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.player == null || mc.world == null) return;
+
+        ModuleManager.init();
+        List<Module> enabled = new ArrayList<>();
+        for (Module module : ModuleManager.getAll()) {
+            if (module.isEnabled()) enabled.add(module);
+        }
+        if (enabled.isEmpty()) return;
+
+        Collections.sort(enabled, (a, b) -> a.name.compareToIgnoreCase(b.name));
+
+        HUD_FONT.ensureLoaded();
+        if (!HUD_FONT.isLoaded()) return;
+
+        ScaledResolution resolution = new ScaledResolution(mc);
+        int screenWidth = resolution.getScaledWidth();
+        int xRight = screenWidth - 6;
+        int y = 6;
+        int paddingX = 7;
+        int rowHeight = 14;
+        int maxTextWidth = HUD_FONT.getStringWidth("ACTIVE MODULES");
+        for (Module module : enabled) {
+            maxTextWidth = Math.max(maxTextWidth, HUD_FONT.getStringWidth(module.name));
+        }
+
+        int panelWidth = maxTextWidth + paddingX * 2;
+        int panelHeight = 31 + enabled.size() * rowHeight;
+        int panelLeft = xRight - panelWidth;
+
+        GlStateManager.pushMatrix();
+        GlStateManager.disableDepth();
+        GlStateManager.depthMask(false);
+        GlStateManager.enableBlend();
+        GlStateManager.tryBlendFuncSeparate(
+                GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA,
+                GL11.GL_ONE, GL11.GL_ZERO);
+
+        drawRect(panelLeft, y, xRight, y + panelHeight, 0x990D0D0D);
+        drawRect(panelLeft, y, xRight, y + 2, 0xFF42D68B);
+        HUD_FONT.drawString("ACTIVE MODULES", xRight - paddingX - HUD_FONT.getStringWidth("ACTIVE MODULES"), y + 3, 0xFFFFFFFF);
+        drawRect(panelLeft + 5, y + 26, xRight - 5, y + 27, 0x553F3F3F);
+
+        int textY = y + 30;
+        for (Module module : enabled) {
+            int textWidth = HUD_FONT.getStringWidth(module.name);
+            int textX = xRight - paddingX - textWidth;
+            drawRect(panelLeft + 5, textY + 3, panelLeft + 7, textY + 10, 0xFF42D68B);
+            HUD_FONT.drawString(module.name, textX, textY, 0xFFEAEAEA);
+            textY += rowHeight;
+        }
+
+        GlStateManager.depthMask(true);
+        GlStateManager.enableDepth();
+        GlStateManager.disableBlend();
+        GlStateManager.popMatrix();
+    }
+
+    private static final class HudFont {
+        private static final int ATLAS_SIZE = 512;
+        private static final int CELL_SIZE = 32;
+        private static final int CELLS_PER_ROW = 16;
+        private static final int FONT_SIZE = 20;
+
+        private DynamicTexture texture;
+        private ResourceLocation textureLocation;
+        private int[] charWidths = new int[256];
+        private int fontHeight = CELL_SIZE;
+        private boolean attempted;
+
+        void ensureLoaded() {
+            if (attempted) return;
+            attempted = true;
+
+            try (java.io.InputStream input = ClickGui.class.getResourceAsStream(
+                    "/assets/xainocheat/jupiteroid.ttf")) {
+                if (input == null) {
+                    System.err.println("[XainoCheat] Font not found: assets/xainocheat/jupiteroid.ttf");
+                    return;
+                }
+
+                Font awtFont = Font.createFont(Font.TRUETYPE_FONT, input)
+                        .deriveFont(Font.PLAIN, (float) FONT_SIZE);
+                BufferedImage atlas = new BufferedImage(ATLAS_SIZE, ATLAS_SIZE, BufferedImage.TYPE_INT_ARGB);
+                Graphics2D graphics = atlas.createGraphics();
+                graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                graphics.setFont(awtFont);
+                graphics.setColor(java.awt.Color.WHITE);
+                FontMetrics metrics = graphics.getFontMetrics();
+                fontHeight = Math.min(CELL_SIZE, metrics.getHeight());
+
+                for (int i = 0; i < 256; i++) {
+                    char character = (char) i;
+                    int cellX = (i % CELLS_PER_ROW) * CELL_SIZE;
+                    int cellY = (i / CELLS_PER_ROW) * CELL_SIZE;
+                    charWidths[i] = metrics.charWidth(character);
+                    graphics.drawString(String.valueOf(character), cellX, cellY + metrics.getAscent());
+                }
+                graphics.dispose();
+
+                texture = new DynamicTexture(atlas);
+                textureLocation = Minecraft.getMinecraft().getTextureManager()
+                        .getDynamicTextureLocation("xainocheat_jupiteroid_hud", texture);
+            } catch (Exception exception) {
+                System.err.println("[XainoCheat] Could not load Jupiteroid HUD font.");
+                exception.printStackTrace();
+                texture = null;
+                textureLocation = null;
+            }
+        }
+
+        boolean isLoaded() {
+            return texture != null && textureLocation != null;
+        }
+
+        int getStringWidth(String value) {
+            if (value == null) return 0;
+            int width = 0;
+            for (int i = 0; i < value.length(); i++) {
+                int character = value.charAt(i);
+                if (character < 0 || character >= charWidths.length) character = '?';
+                width += charWidths[character];
+            }
+            return width;
+        }
+
+        void drawString(String value, int x, int y, int color) {
+            if (!isLoaded() || value == null || value.isEmpty()) return;
+
+            float red = ((color >> 16) & 255) / 255.0F;
+            float green = ((color >> 8) & 255) / 255.0F;
+            float blue = (color & 255) / 255.0F;
+            float alpha = ((color >> 24) & 255) / 255.0F;
+
+            Minecraft.getMinecraft().getTextureManager().bindTexture(textureLocation);
+            GlStateManager.enableTexture2D();
+            GlStateManager.enableBlend();
+            GlStateManager.color(red, green, blue, alpha);
+            GL11.glBegin(GL11.GL_QUADS);
+
+            int drawX = x;
+            for (int i = 0; i < value.length(); i++) {
+                int character = value.charAt(i);
+                if (character < 0 || character >= 256) character = '?';
+
+                int cellX = (character % CELLS_PER_ROW) * CELL_SIZE;
+                int cellY = (character / CELLS_PER_ROW) * CELL_SIZE;
+                int charWidth = charWidths[character];
+                if (charWidth <= 0) continue;
+
+                float u0 = (float) cellX / ATLAS_SIZE;
+                float v0 = (float) cellY / ATLAS_SIZE;
+                float u1 = (float) (cellX + Math.max(1, charWidth)) / ATLAS_SIZE;
+                float v1 = (float) (cellY + CELL_SIZE) / ATLAS_SIZE;
+                int drawHeight = fontHeight;
+
+                GL11.glTexCoord2f(u0, v0); GL11.glVertex2f(drawX, y);
+                GL11.glTexCoord2f(u0, v1); GL11.glVertex2f(drawX, y + drawHeight);
+                GL11.glTexCoord2f(u1, v1); GL11.glVertex2f(drawX + charWidth, y + drawHeight);
+                GL11.glTexCoord2f(u1, v0); GL11.glVertex2f(drawX + charWidth, y);
+                drawX += charWidth;
+            }
+
+            GL11.glEnd();
+            GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
         }
     }
 }
