@@ -9,7 +9,6 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.math.BlockPos;
 import net.minecraft.inventory.ClickType;
 import net.minecraft.inventory.EntityEquipmentSlot;
 import net.minecraft.init.Items;
@@ -286,6 +285,18 @@ public class ClickGui extends GuiScreen {
             autoeat.settings.add(new SliderSetting("CheckInterval", 100.0, 50.0, 500.0));
             autoeat.settings.add(new BooleanSetting("EatWhileWalking", false));
             add(autoeat);
+
+            Module autofish = new Module("AutoFish", Category.PLAYER);
+            autofish.settings.add(new BooleanSetting("Pause on GUI", true));
+            autofish.settings.add(new BooleanSetting("Best Rod", true));
+            autofish.settings.add(new BooleanSetting("Smart Cast", true));
+            autofish.settings.add(new BooleanSetting("Randomized Aim", false));
+            autofish.settings.add(new SliderSetting("Cast Delay", 500.0, 0.0, 3000.0));
+            autofish.settings.add(new SliderSetting("Reel Delay", 150.0, 0.0, 1500.0));
+            autofish.settings.add(new BooleanSetting("Auto Cast", true));
+            autofish.settings.add(new BooleanSetting("Auto Recast", true));
+            autofish.settings.add(new BooleanSetting("Auto Reel", true));
+            add(autofish);
 
             Module blink = new Module("Blink", Category.NETWORK);
             blink.settings.add(new BooleanSetting("UseDelay", true));
@@ -857,6 +868,10 @@ public class ClickGui extends GuiScreen {
         private long totemReactionTime = 0;
         private boolean hadTotem = false;
 
+        // Added for AutoFish
+        private long autoFishLastAction = 0L;
+        private boolean autoFishHasCast = false;
+
         public static void register() {
             MinecraftForge.EVENT_BUS.register(new TickHandler());
         }
@@ -1036,6 +1051,56 @@ public class ClickGui extends GuiScreen {
             }
         }
 
+        // Added for AutoFish
+        private int findBestFishingRodHotbar() {
+            int bestSlot = -1;
+            int bestScore = Integer.MIN_VALUE;
+
+            for (int slot = 0; slot < 9; slot++) {
+                ItemStack stack = mc.player.inventory.getStackInSlot(slot);
+                if (stack.isEmpty() || !(stack.getItem() instanceof ItemFishingRod)) continue;
+
+                int score = stack.getEnchantmentLevel(net.minecraft.init.Enchantments.LUCK_OF_THE_SEA) * 100 + stack.getEnchantmentLevel(net.minecraft.init.Enchantments.LURE) * 100 + (stack.isItemStackDamageable() ? (stack.getMaxDamage() - stack.getItemDamage()) / 10 : 0);
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestSlot = slot;
+                }
+            }
+            return bestSlot;
+        }
+
+        private BlockPos findSmartFishingTarget() {
+            BlockPos origin = new BlockPos(mc.player.posX, mc.player.posY, mc.player.posZ);
+            BlockPos best = null;
+            double bestDistance = Double.MAX_VALUE;
+
+            for (int x = -8; x <= 8; x++) {
+                for (int z = -8; z <= 8; z++) {
+                    for (int y = -3; y <= 3; y++) {
+                        BlockPos pos = origin.add(x, y, z);
+
+                        if (mc.world.getBlockState(pos).getMaterial() != net.minecraft.block.material.Material.WATER) continue;
+                        if (mc.world.getBlockState(pos.up()).getMaterial() == net.minecraft.block.material.Material.WATER) continue;
+
+                        double distance = mc.player.getDistanceSq(
+                            pos.getX() + 0.5D, pos.getY() + 0.8D, pos.getZ() + 0.5D);
+                        if (distance >= bestDistance) continue;
+
+                        Vec3d eye = mc.player.getPositionEyes(1.0F);
+                        Vec3d point = new Vec3d(pos.getX() + 0.5D, pos.getY() + 0.85D, pos.getZ() + 0.5D);
+                        RayTraceResult obstruction = mc.world.rayTraceBlocks(eye, point, false, true, false);
+
+                        if (obstruction == null || (obstruction.typeOfHit == RayTraceResult.Type.BLOCK && pos.equals(obstruction.getBlockPos()))) {
+                            bestDistance = distance;
+                            best = pos;
+                        }
+                    }
+                }
+            }
+            return best;
+        }
+
         @SubscribeEvent
         public void onClientTick(TickEvent.ClientTickEvent event) {
             if (event.phase != TickEvent.Phase.END) return;
@@ -1078,6 +1143,7 @@ public class ClickGui extends GuiScreen {
             Module freecam = ModuleManager.getByName("Freecam");
             Module blink = ModuleManager.getByName("Blink");
             Module icespeed = ModuleManager.getByName("IceSpeed"); // Added for IceSpeed
+            Module autofish = ModuleManager.getByName("AutoFish"); // Added for AutoFish
 
             // Blink
             if (blink != null && blink.isEnabled()) {
@@ -1692,52 +1758,138 @@ public class ClickGui extends GuiScreen {
                 }
                 hadTotem = hasTotem;
 
-                if (System.currentTimeMillis() < totemReactionTime) return;
-
-                ItemStack cursor = mc.player.inventory.getItemStack();
-                if (!cursor.isEmpty() && cursor.getItem() == Items.TOTEM_OF_UNDYING) {
-                    mc.playerController.windowClick(0, 45, 0, ClickType.PICKUP, mc.player);
-                    mc.playerController.updateController();
-                    return;
-                }
-
-                if (!hasTotem && cursor.isEmpty()) {
-                    int totemSlot = findTotemSlot();
-                    if (totemSlot != -1) {
-                        mc.playerController.windowClick(0, totemSlot, 0, ClickType.PICKUP, mc.player);
+                if (System.currentTimeMillis() >= totemReactionTime) {
+                    ItemStack cursor = mc.player.inventory.getItemStack();
+                    if (!cursor.isEmpty() && cursor.getItem() == Items.TOTEM_OF_UNDYING) {
                         mc.playerController.windowClick(0, 45, 0, ClickType.PICKUP, mc.player);
-                        if (!mc.player.inventory.getItemStack().isEmpty()) {
-                            mc.playerController.windowClick(0, totemSlot, 0, ClickType.PICKUP, mc.player);
-                        }
                         mc.playerController.updateController();
+                    } else if (!hasTotem && cursor.isEmpty()) {
+                        int totemSlot = findTotemSlot();
+                        if (totemSlot != -1) {
+                            mc.playerController.windowClick(0, totemSlot, 0, ClickType.PICKUP, mc.player);
+                            mc.playerController.windowClick(0, 45, 0, ClickType.PICKUP, mc.player);
+                            if (!mc.player.inventory.getItemStack().isEmpty()) {
+                                mc.playerController.windowClick(0, totemSlot, 0, ClickType.PICKUP, mc.player);
+                            }
+                            mc.playerController.updateController();
+                        }
                     }
                 }
             }
-            // Added: IceSpeed
-            if (icespeed != null && icespeed.isEnabled()) {
-                if (mc.player != null && mc.world != null && mc.player.onGround) {
+        }
 
-                    BlockPos below = new BlockPos(
-                        mc.player.posX,
-                        mc.player.getEntityBoundingBox().minY - 0.01,
-                        mc.player.posZ
-                    );
+        // IceSpeed
+        if (icespeed != null && icespeed.isEnabled()) {
+            if (mc.player != null && mc.world != null && mc.player.onGround) {
+                BlockPos below = new BlockPos(
+                    mc.player.posX,
+                    mc.player.getEntityBoundingBox().minY - 0.01,
+                    mc.player.posZ
+                );
+                Block block = mc.world.getBlockState(below).getBlock();
+                if (block == Blocks.ICE || block == Blocks.PACKED_ICE || block == Blocks.FROSTED_ICE) {
+                    double speed = 1.0;
+                    for (Setting setting : icespeed.settings) {
+                        if (setting instanceof SliderSetting && setting.name.equals("Speed")) {
+                            speed = ((SliderSetting) setting).value;
+                            break;
+                        }
+                    }
+                    mc.player.motionX *= speed;
+                    mc.player.motionZ *= speed;
+                }
+            }
+        }
 
-                    Block block = mc.world.getBlockState(below).getBlock();
+        // AutoFish
+        if (autofish != null && autofish.isEnabled()) {
+            boolean pauseOnGui = true;
+            boolean bestRod = true;
+            boolean smartCast = true;
+            boolean randomizedAim = false;
+            boolean autoCast = true;
+            boolean autoRecast = true;
+            boolean autoReel = true;
+            double castDelay = 500.0D;
+            double reelDelay = 150.0D;
 
-                    if (block == Blocks.ICE || block == Blocks.PACKED_ICE || block == Blocks.FROSTED_ICE) {
+            for (Setting setting : autofish.settings) {
+                if (setting instanceof BooleanSetting) {
+                    BooleanSetting option = (BooleanSetting) setting;
+                    if ("Pause on GUI".equals(option.name)) pauseOnGui = option.value;
+                    else if ("Best Rod".equals(option.name)) bestRod = option.value;
+                    else if ("Smart Cast".equals(option.name)) smartCast = option.value;
+                    else if ("Randomized Aim".equals(option.name)) randomizedAim = option.value;
+                    else if ("Auto Cast".equals(option.name)) autoCast = option.value;
+                    else if ("Auto Recast".equals(option.name)) autoRecast = option.value;
+                    else if ("Auto Reel".equals(option.name)) autoReel = option.value;
+                } else if (setting instanceof SliderSetting) {
+                    SliderSetting slider = (SliderSetting) setting;
+                    if ("Cast Delay".equals(slider.name)) castDelay = slider.value;
+                    else if ("Reel Delay".equals(slider.name)) reelDelay = slider.value;
+                }
+            }
 
-                        double speed = 1.0;
+            if (!(pauseOnGui && mc.currentScreen != null)) {
+                if (bestRod) {
+                    int rodSlot = findBestFishingRodHotbar();
+                    if (rodSlot >= 0) mc.player.inventory.currentItem = rodSlot;
+                }
 
-                        for (Setting setting : icespeed.settings) {
-                            if (setting instanceof SliderSetting && setting.name.equals("Speed")) {
-                                speed = ((SliderSetting) setting).value;
-                                break;
+                ItemStack heldRod = mc.player.getHeldItemMainhand();
+                if (!heldRod.isEmpty() && heldRod.getItem() instanceof ItemFishingRod) {
+                    net.minecraft.entity.projectile.EntityFishHook hook = mc.player.fishEntity;
+                    long now = System.currentTimeMillis();
+
+                    if (hook != null && autoReel && hook.ticksCatchable > 0
+                            && now - autoFishLastAction >= (long) reelDelay) {
+                        mc.playerController.processRightClick(
+                                mc.player, mc.world, EnumHand.MAIN_HAND);
+                        autoFishLastAction = now;
+                    } else if (hook == null
+                            && ((!autoFishHasCast && autoCast)
+                                || (autoFishHasCast && autoRecast))
+                            && now - autoFishLastAction >= (long) castDelay) {
+
+                        boolean aimReady = true;
+                        if (smartCast) {
+                            BlockPos target = findSmartFishingTarget();
+                            if (target == null) {
+                                aimReady = false;
+                            } else {
+                                Vec3d eyes = mc.player.getPositionEyes(1.0F);
+                                Vec3d aim = new Vec3d(
+                                        target.getX() + 0.5D,
+                                        target.getY() + 0.88D,
+                                        target.getZ() + 0.5D);
+
+                                double dx = aim.x - eyes.x;
+                                double dy = aim.y - eyes.y;
+                                double dz = aim.z - eyes.z;
+                                double horizontal = Math.sqrt(dx * dx + dz * dz);
+
+                                float yaw = (float) (Math.atan2(dz, dx)
+                                        * 180.0D / Math.PI) - 90.0F;
+                                float pitch = (float) (-Math.atan2(dy, horizontal)
+                                        * 180.0D / Math.PI);
+
+                                if (randomizedAim) {
+                                    yaw += (mc.player.getRNG().nextFloat() - 0.5F) * 2.0F;
+                                    pitch += (mc.player.getRNG().nextFloat() - 0.5F) * 1.2F;
+                                }
+
+                                mc.player.rotationYaw = yaw;
+                                mc.player.rotationPitch =
+                                        MathHelper.clamp(pitch, -89.0F, 89.0F);
                             }
                         }
 
-                        mc.player.motionX *= speed;
-                        mc.player.motionZ *= speed;
+                        if (aimReady) {
+                            mc.playerController.processRightClick(
+                                    mc.player, mc.world, EnumHand.MAIN_HAND);
+                            autoFishHasCast = true;
+                            autoFishLastAction = now;
+                        }
                     }
                 }
             }
