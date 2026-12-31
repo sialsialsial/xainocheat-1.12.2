@@ -183,8 +183,8 @@ public class XainoCheatMain {
         }
 
         MinecraftForge.EVENT_BUS.register(this);
-        MinecraftForge.EVENT_BUS.register(new ClickGui());
         ClickGui.ModuleManager.init();
+        MinecraftForge.EVENT_BUS.register(new ClickGui());
         FMLCommonHandler.instance().bus().register(new ClickGui.TickHandler());
 
         // Swing GUI
