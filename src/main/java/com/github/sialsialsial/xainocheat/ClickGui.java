@@ -471,14 +471,32 @@ public class ClickGui extends GuiScreen {
         super.drawScreen(mouseX, mouseY, partialTicks);
     }
 
+    /** Draws all ClickGUI labels with the shared Jupiteroid font atlas. */
+    private void drawGuiString(String value, int x, int y, int color, boolean shadow) {
+        HUD_FONT.ensureLoaded();
+        if (!HUD_FONT.isLoaded()) {
+            if (shadow) fontRenderer.drawStringWithShadow(value, x, y, color);
+            else fontRenderer.drawString(value, x, y, color);
+            return;
+        }
+
+        GlStateManager.pushMatrix();
+        GlStateManager.scale(0.5F, 0.5F, 1.0F);
+        if (shadow) {
+            HUD_FONT.drawString(value, x * 2 + 2, y * 2 + 2, 0x99000000);
+        }
+        HUD_FONT.drawString(value, x * 2, y * 2, color);
+        GlStateManager.popMatrix();
+    }
+
     private void drawPanel(Panel panel, int mouseX, int mouseY) {
         boolean hoverTitle = isHovered(mouseX, mouseY, panel.x, panel.y, PANEL_WIDTH, TITLE_HEIGHT);
         int titleColor = panel.dragging ? 0xFF3A3A3A : (hoverTitle ? 0xFF2E2E2E : 0xFF1F1F1F);
         drawRect(panel.x, panel.y, panel.x + PANEL_WIDTH, panel.y + TITLE_HEIGHT, titleColor);
 
-        fontRenderer.drawStringWithShadow(panel.category.title, panel.x + 5, panel.y + 4, 0xFFFFFFFF);
-        fontRenderer.drawString(panel.expanded ? "-" : "+",
-                panel.x + PANEL_WIDTH - 12, panel.y + 4, 0xFFAAAAAA);
+        drawGuiString(panel.category.title, panel.x + 5, panel.y + 4, 0xFFFFFFFF, true);
+        drawGuiString(panel.expanded ? "-" : "+",
+                panel.x + PANEL_WIDTH - 12, panel.y + 4, 0xFFAAAAAA, false);
 
         int y = panel.y + TITLE_HEIGHT;
 
@@ -489,10 +507,10 @@ public class ClickGui extends GuiScreen {
                         hover ? 0xFF2A2A2A : 0xFF1A1A1A);
                 drawRect(panel.x, y, panel.x + 2, y + ROW_HEIGHT,
                         m.isEnabled() ? 0xFF2ECC71 : 0xFF555555);
-                fontRenderer.drawString(m.name, panel.x + 7, y + 3,
-                        m.isEnabled() ? 0xFFFFFFFF : 0xFFAAAAAA);
-                fontRenderer.drawString(m.expanded ? "-" : "+",
-                        panel.x + PANEL_WIDTH - 10, y + 3, 0xFFAAAAAA);
+                drawGuiString(m.name, panel.x + 7, y + 3,
+                        m.isEnabled() ? 0xFFFFFFFF : 0xFFAAAAAA, false);
+                drawGuiString(m.expanded ? "-" : "+",
+                        panel.x + PANEL_WIDTH - 10, y + 3, 0xFFAAAAAA, false);
                 y += ROW_HEIGHT;
             }
         }
@@ -502,42 +520,42 @@ public class ClickGui extends GuiScreen {
         int totalH = sp.getTotalHeight();
         drawRect(sp.x, sp.y, sp.x + SETTINGS_WIDTH, sp.y + totalH, 0xFF151515);
         drawRect(sp.x, sp.y, sp.x + SETTINGS_WIDTH, sp.y + 14, 0xFF202020);
-        fontRenderer.drawStringWithShadow(sp.module.name + " settings",
-                sp.x + 4, sp.y + 3, 0xFFFFFFFF);
+        drawGuiString(sp.module.name + " settings",
+                sp.x + 4, sp.y + 3, 0xFFFFFFFF, true);
 
         int cy = sp.y + 16;
         for (Setting s : sp.module.settings) {
             if (s instanceof TextSetting) {
-                fontRenderer.drawString(s.name, sp.x + 4, cy + 2, 0xFFCCCCCC);
+                drawGuiString(s.name, sp.x + 4, cy + 2, 0xFFCCCCCC, false);
                 cy += s.getHeight();
             } else if (s instanceof BooleanSetting) {
                 BooleanSetting toggle = (BooleanSetting) s;
                 drawRect(sp.x + 4, cy + 2, sp.x + 13, cy + 11,
                         toggle.value ? 0xFF2ECC71 : 0xFF444444);
-                fontRenderer.drawString(s.name, sp.x + 17, cy + 2, 0xFFCCCCCC);
+                drawGuiString(s.name, sp.x + 17, cy + 2, 0xFFCCCCCC, false);
                 cy += s.getHeight();
             } else if (s instanceof SliderSetting) {
                 SliderSetting slider = (SliderSetting) s;
-                fontRenderer.drawString(s.name, sp.x + 4, cy, 0xFFCCCCCC);
+                drawGuiString(s.name, sp.x + 4, cy, 0xFFCCCCCC, false);
                 drawRect(sp.x + 4, cy + 10, sp.x + SETTINGS_WIDTH - 4, cy + 16, 0xFF333333);
                 double ratio = (slider.value - slider.min) / (slider.max - slider.min);
                 int fillWidth = (int) ((SETTINGS_WIDTH - 8) * ratio);
                 drawRect(sp.x + 4, cy + 10, sp.x + 4 + fillWidth, cy + 16, 0xFF2ECC71);
-                fontRenderer.drawString(String.format("%.2f", slider.value),
-                        sp.x + 4, cy + 17, 0xFFFFFFFF);
+                drawGuiString(String.format("%.2f", slider.value),
+                        sp.x + 4, cy + 17, 0xFFFFFFFF, false);
                 cy += s.getHeight();
             } else if (s instanceof TextFieldSetting) {
                 TextFieldSetting tf = (TextFieldSetting) s;
-                fontRenderer.drawString(s.name, sp.x + 4, cy, 0xFFCCCCCC);
+                drawGuiString(s.name, sp.x + 4, cy, 0xFFCCCCCC, false);
                 drawRect(sp.x + 4, cy + 10, sp.x + SETTINGS_WIDTH - 4, cy + 20, 0xFF222222);
-                fontRenderer.drawString(tf.text + (tf.focused ? "_" : ""),
-                        sp.x + 6, cy + 12, 0xFFFFFFFF);
+                drawGuiString(tf.text + (tf.focused ? "_" : ""),
+                        sp.x + 6, cy + 12, 0xFFFFFFFF, false);
                 cy += s.getHeight();
             } else if (s instanceof ButtonSetting) {
                 boolean btnHover = isHovered(mouseX, mouseY, sp.x + 4, cy + 1, SETTINGS_WIDTH - 8, 14);
                 drawRect(sp.x + 4, cy + 1, sp.x + SETTINGS_WIDTH - 4, cy + 15,
                         btnHover ? 0xFF3A3A3A : 0xFF2A2A2A);
-                fontRenderer.drawString(s.name, sp.x + 8, cy + 4, 0xFFFFFFFF);
+                drawGuiString(s.name, sp.x + 8, cy + 4, 0xFFFFFFFF, false);
                 cy += s.getHeight();
             }
         }
@@ -546,14 +564,14 @@ public class ClickGui extends GuiScreen {
             boolean resetHover = isHovered(mouseX, mouseY, sp.x + 4, cy + 1, SETTINGS_WIDTH - 8, 14);
             drawRect(sp.x + 4, cy + 1, sp.x + SETTINGS_WIDTH - 4, cy + 15,
                     resetHover ? 0xFF3A3A3A : 0xFF2A2A2A);
-            fontRenderer.drawString("Reset", sp.x + 8, cy + 4, 0xFFFFFFFF);
+            drawGuiString("Reset", sp.x + 8, cy + 4, 0xFFFFFFFF, false);
             cy += 18;
         }
 
         boolean bindHover = isHovered(mouseX, mouseY, sp.x + 4, cy + 1, SETTINGS_WIDTH - 8, 14);
         drawRect(sp.x + 4, cy + 1, sp.x + SETTINGS_WIDTH - 4, cy + 15,
                 bindHover ? 0xFF3A3A3A : 0xFF2A2A2A);
-        fontRenderer.drawString("Bind", sp.x + 8, cy + 4, 0xFFFFFFFF);
+        drawGuiString("Bind", sp.x + 8, cy + 4, 0xFFFFFFFF, false);
         cy += 14;
 
         String bindText;
@@ -564,7 +582,7 @@ public class ClickGui extends GuiScreen {
         } else {
             bindText = Keyboard.getKeyName(sp.module.bind);
         }
-        fontRenderer.drawString(bindText, sp.x + 4, cy, 0xFFAAAAAA);
+        drawGuiString(bindText, sp.x + 4, cy, 0xFFAAAAAA, false);
         cy += 12;
     }
 
