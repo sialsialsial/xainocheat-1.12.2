@@ -1662,48 +1662,30 @@ public class ClickGui extends GuiScreen {
                 }
             }
             // Added: IceSpeed
-            if (icespeed != null && icespeed.isEnabled() && mc.player != null && mc.world != null && mc.player.onGround) {
+            if (icespeed != null && icespeed.isEnabled()) {
+                if (mc.player != null && mc.world != null && mc.player.onGround) {
 
-                BlockPos below = new BlockPos(
-                    mc.player.posX,
-                    mc.player.getEntityBoundingBox().minY - 0.01,
-                    mc.player.posZ
-                );
+                    BlockPos below = new BlockPos(
+                        mc.player.posX,
+                        mc.player.getEntityBoundingBox().minY - 0.01,
+                        mc.player.posZ
+                    );
 
-                Block block = mc.world.getBlockState(below).getBlock();
+                    Block block = mc.world.getBlockState(below).getBlock();
 
-                if (block == Blocks.ICE || block == Blocks.PACKED_ICE || block == Blocks.FROSTED_ICE) {
+                    if (block == Blocks.ICE || block == Blocks.PACKED_ICE || block == Blocks.FROSTED_ICE) {
 
-                    double speed = 1.2;
+                        double speed = 1.0;
 
-                    for (Setting setting : icespeed.settings) {
-                        if (setting instanceof SliderSetting && setting.name.equals("Speed")) {
-                            speed = ((SliderSetting) setting).value;
-                            break;
+                        for (Setting setting : icespeed.settings) {
+                            if (setting instanceof SliderSetting && setting.name.equals("Speed")) {
+                                speed = ((SliderSetting) setting).value;
+                                break;
+                            }
                         }
-                    }
 
-                    float yaw = mc.player.rotationYaw;
-                    float forward = 0.0F;
-                    float strafe = 0.0F;
-
-                    if (mc.gameSettings.keyBindForward.isKeyDown()) forward++;
-                    if (mc.gameSettings.keyBindBack.isKeyDown()) forward--;
-                    if (mc.gameSettings.keyBindLeft.isKeyDown()) strafe++;
-                    if (mc.gameSettings.keyBindRight.isKeyDown()) strafe--;
-
-                    if (forward != 0 || strafe != 0) {
-                        float length = MathHelper.sqrt(forward * forward + strafe * strafe);
-                        forward /= length;
-                        strafe /= length;
-
-                        float rad = (float) Math.toRadians(yaw);
-
-                        double motionX = (strafe * Math.cos(rad) - forward * Math.sin(rad)) * speed;
-                        double motionZ = (forward * Math.cos(rad) + strafe * Math.sin(rad)) * speed;
-
-                        mc.player.motionX = motionX;
-                        mc.player.motionZ = motionZ;
+                        mc.player.motionX *= speed;
+                        mc.player.motionZ *= speed;
                     }
                 }
             }
