@@ -1075,7 +1075,7 @@ public class ClickGui extends GuiScreen {
         private int getFishHookTicksCatchable(net.minecraft.entity.projectile.EntityFishHook hook) {
             try {
                 if (fishHookTicksCatchableField == null) {
-                    fishHookTicksCatchableField = net.minecraftforge.fml.relauncher.ReflectionHelper.findField(net.minecraft.entity.projectile.EntityFishHook.class, "ticksCatchable", "field_146038_az");
+                    fishHookTicksCatchableField = net.minecraftforge.fml.relauncher.ReflectionHelper.findField(net.minecraft.entity.projectile.EntityFishHook.class, "ticksCatchable", "field_146045_ax");
                     fishHookTicksCatchableField.setAccessible(true);
                 }
                 return fishHookTicksCatchableField.getInt(hook);
