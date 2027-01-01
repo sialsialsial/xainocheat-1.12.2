@@ -868,9 +868,13 @@ public class ClickGui extends GuiScreen {
         private long totemReactionTime = 0;
         private boolean hadTotem = false;
 
-        // Added for AutoFish
+        // AutoFish state
         private long autoFishLastAction = 0L;
         private boolean autoFishHasCast = false;
+
+        private boolean autoFishBiteDetected = false;
+        private int autoFishTrackedHookId = -1;
+        private long autoFishHookSeenAt = 0L;
 
         public static void register() {
             MinecraftForge.EVENT_BUS.register(new TickHandler());
@@ -1070,20 +1074,6 @@ public class ClickGui extends GuiScreen {
             return bestSlot;
         }
 
-        private static java.lang.reflect.Field fishHookTicksCatchableField = null;
-
-        private int getFishHookTicksCatchable(net.minecraft.entity.projectile.EntityFishHook hook) {
-            try {
-                if (fishHookTicksCatchableField == null) {
-                    fishHookTicksCatchableField = net.minecraftforge.fml.relauncher.ReflectionHelper.findField(net.minecraft.entity.projectile.EntityFishHook.class, "ticksCatchable", "field_146045_ax");
-                    fishHookTicksCatchableField.setAccessible(true);
-                }
-                return fishHookTicksCatchableField.getInt(hook);
-            } catch (Exception e) {
-                return 0;
-            }
-        }
-
         private BlockPos findSmartFishingTarget() {
             BlockPos origin = new BlockPos(mc.player.posX, mc.player.posY, mc.player.posZ);
             BlockPos best = null;
@@ -1113,6 +1103,45 @@ public class ClickGui extends GuiScreen {
                 }
             }
             return best;
+        }
+
+        @SubscribeEvent
+        public void onAutoFishSound(net.minecraftforge.client.event.sound.PlaySoundEvent event) {
+            if (mc.player == null || mc.world == null) {
+                return;
+            }
+
+            Module autofish = ModuleManager.getByName("AutoFish");
+            if (autofish == null || !autofish.isEnabled()) {
+                return;
+            }
+
+            net.minecraft.client.audio.ISound sound = event.getSound();
+            if (sound == null || sound.getSoundLocation() == null) {
+                return;
+            }
+
+            if (!"entity.bobber.splash".equals(
+                    sound.getSoundLocation().getResourcePath())) {
+                return;
+            }
+
+            net.minecraft.entity.projectile.EntityFishHook hook = mc.player.fishEntity;
+            if (hook == null) {
+                return;
+            }
+
+            if (System.currentTimeMillis() - autoFishHookSeenAt < 1000L) {
+                return;
+            }
+
+            double dx = sound.getXPosF() - hook.posX;
+            double dy = sound.getYPosF() - hook.posY;
+            double dz = sound.getZPosF() - hook.posZ;
+
+            if (dx * dx + dy * dy + dz * dz <= 16.0D) {
+                autoFishBiteDetected = true;
+            }
         }
 
         @SubscribeEvent
@@ -1156,8 +1185,8 @@ public class ClickGui extends GuiScreen {
             Module autoeat = ModuleManager.getByName("AutoEat");
             Module freecam = ModuleManager.getByName("Freecam");
             Module blink = ModuleManager.getByName("Blink");
-            Module icespeed = ModuleManager.getByName("IceSpeed"); // Added for IceSpeed
-            Module autofish = ModuleManager.getByName("AutoFish"); // Added for AutoFish
+            Module icespeed = ModuleManager.getByName("IceSpeed");
+            Module autofish = ModuleManager.getByName("AutoFish");
 
             // Blink
             if (blink != null && blink.isEnabled()) {
@@ -1855,11 +1884,26 @@ public class ClickGui extends GuiScreen {
                     net.minecraft.entity.projectile.EntityFishHook hook = mc.player.fishEntity;
                     long now = System.currentTimeMillis();
 
-                    if (hook != null && autoReel && getFishHookTicksCatchable(hook) > 0
+                    if (hook == null) {
+                        autoFishBiteDetected = false;
+                        autoFishTrackedHookId = -1;
+                        autoFishHookSeenAt = 0L;
+                    } else if (hook.getEntityId() != autoFishTrackedHookId) {
+                        autoFishTrackedHookId = hook.getEntityId();
+                        autoFishHookSeenAt = now;
+                        autoFishBiteDetected = false;
+                    }
+
+                    if (hook != null && autoReel && autoFishBiteDetected
                             && now - autoFishLastAction >= (long) reelDelay) {
+
+                        autoFishBiteDetected = false;
+
                         mc.playerController.processRightClick(
                                 mc.player, mc.world, EnumHand.MAIN_HAND);
+
                         autoFishLastAction = now;
+
                     } else if (hook == null
                             && ((!autoFishHasCast && autoCast)
                                 || (autoFishHasCast && autoRecast))
@@ -1907,6 +1951,11 @@ public class ClickGui extends GuiScreen {
                     }
                 }
             }
+        } else {
+            autoFishBiteDetected = false;
+            autoFishTrackedHookId = -1;
+            autoFishHookSeenAt = 0L;
+            autoFishHasCast = false;
         }
     }
 
